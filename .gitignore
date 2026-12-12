@@ -67,3 +67,9 @@ node_modules/
 
 # dataconnect generated files
 .dataconnect
+
+venv/
+.env
+__pycache__/
+*.sqlite3
+staticfiles/
