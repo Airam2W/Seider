@@ -8,4 +8,9 @@ export default defineConfig({
     apply: 'serve',
   },
   plugins: [react()],
+  base: '/Seider/',
+  test: {
+    environment: 'jsdom',
+    globals: true,
+  },
 })

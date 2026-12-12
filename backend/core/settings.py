@@ -94,13 +94,31 @@ WSGI_APPLICATION = 'core.wsgi.application'
 
 
 
-DATABASES = {
-    'default': dj_database_url.config(
-        default=os.getenv('DATABASE_URL'),
-        conn_max_age=600,
-        ssl_require=True
-    )
-}
+import os
+import sys
+import dj_database_url
+from dotenv import load_dotenv
+
+load_dotenv()
+
+if 'test' in sys.argv:
+    # Usa SQLite súper rápido en RAM cuando ejecutes "python manage.py test"
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': ':memory:',
+        }
+    }
+else:
+    # Usa Neon en local (runserver/migrate) y en Render
+    DATABASES = {
+        'default': dj_database_url.config(
+            default=os.getenv('DATABASE_URL'),
+            conn_max_age=60,
+            ssl_require=True
+        )
+    }
+
 
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
