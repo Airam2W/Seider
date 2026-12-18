@@ -1,122 +1,613 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useRef, useState } from "react";
+import "./App.css";
+import en from "./locales/en.json";
+import es from "./locales/es.json";
+import ja from "./locales/ja.json";
+import ko from "./locales/ko.json";
 
-function App() {
-  const [count, setCount] = useState(0)
+import 'primeicons/primeicons.css';
+        
 
+const languages = { en, es, ja, ko };
+const languageNames = {
+  en: "English",
+  es: "Español",
+  ja: "日本語",
+  ko: "한국어",
+};
+
+function Icon({ name, size = 20 }) {
+  const paths = {
+    arrow: (
+      <>
+        <path d="M5 12h14" />
+        <path d="m13 6 6 6-6 6" />
+      </>
+    ),
+    shield: (
+      <>
+        <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
+        <path d="m9 12 2 2 4-4" />
+      </>
+    ),
+    chart: (
+      <>
+        <path d="M3 3v18h18" />
+        <path d="m19 9-5 5-4-4-5 5" />
+      </>
+    ),
+    layers: (
+      <>
+        <path d="m12 2 9 5-9 5-9-5 9-5Z" />
+        <path d="m3 12 9 5 9-5" />
+        <path d="m3 17 9 5 9-5" />
+      </>
+    ),
+    close: (
+      <>
+        <path d="m18 6-12 12" />
+        <path d="m6 6 12 12" />
+      </>
+    ),
+    mail: (
+      <>
+        <rect width="20" height="16" x="2" y="4" rx="2" />
+        <path d="m22 7-10 6L2 7" />
+      </>
+    ),
+    lock: (
+      <>
+        <rect width="18" height="11" x="3" y="11" rx="2" />
+        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+      </>
+    ),
+    wallet: (
+      <>
+        <rect width="20" height="14" x="2" y="5" rx="2" />
+        <path d="M2 10h20" />
+        <path d="M16 15h.01" />
+      </>
+    ),
+  };
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {paths[name]}
+    </svg>
+  );
 }
 
-export default App
+function App() {
+  const [language, setLanguage] = useState(
+    () => localStorage.getItem("seider.language") || "en",
+  );
+  const [modal, setModal] = useState(null);
+  const [notice, setNotice] = useState("");
+  const dialogRef = useRef(null);
+  const t = languages[language] || en;
+
+  useEffect(() => {
+    localStorage.setItem("seider.language", language);
+    document.documentElement.lang = language;
+    document.title = `${t.brand} — ${t.title}`;
+  }, [language, t]);
+
+  useEffect(() => {
+    if (modal) dialogRef.current?.showModal();
+    else if (dialogRef.current?.open) dialogRef.current.close();
+  }, [modal]);
+
+  const submitAuth = async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    const payload = Object.fromEntries(new FormData(form).entries());
+    payload.mode = modal;
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_API_URL || "http://localhost:8000"}/api/validate/auth/`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+      );
+      const result = await response.json();
+      if (!response.ok) {
+        setNotice(
+          Object.values(result.errors || {})
+            .flat()
+            .join(" "),
+        );
+        return;
+      }
+      setNotice(t.authNotice);
+    } catch {
+      setNotice(t.backendUnavailable);
+    }
+  };
+
+  const submitSupport = async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    const payload = Object.fromEntries(new FormData(form).entries());
+    payload.subject = "Message from Seider Support";
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_API_URL || "http://localhost:8000"}/api/validate/support/`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+      );
+      const result = await response.json();
+      if (!response.ok) {
+        setNotice(
+          Object.values(result.errors || {})
+            .flat()
+            .join(" "),
+        );
+        return;
+      }
+      setNotice(t.supportNotice);
+      form.reset();
+    } catch {
+      setNotice(t.backendUnavailable);
+    }
+  };
+
+  return (
+    <div className="site-shell">
+      <header className="topbar">
+        <a href="#home" className="brand" aria-label="Seider home">
+          <img src="./public/logo.png" alt="Seider logo" width="32" height="32" />
+          Seider
+        </a>
+        <nav className="nav-links" aria-label={t.mainNav}>
+          <a href="#why">{t.why}</a>
+          <a href="#support">{t.support}</a>
+        </nav>
+        <div className="nav-actions">
+          <label className="language-picker">
+            <span className="sr-only">{t.language}</span>
+            <span aria-hidden="true" className="pi pi-globe"></span>
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              aria-label={t.language}
+            >
+              {Object.keys(languageNames).map((key) => (
+                <option key={key} value={key}>
+                  {languageNames[key]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="button button-quiet nav-login"
+            onClick={() => setModal("login")}
+          >
+            {t.login}
+          </button>
+          <button
+            className="button button-small"
+            onClick={() => setModal("signup")}
+          >
+            {t.getStarted}
+          </button>
+        </div>
+      </header>
+
+      <main id="home">
+        <section className="hero-section">
+          <div className="hero-copy">
+            <div className="eyebrow">
+              <span className="status-dot" />
+              {t.eyebrow}
+            </div>
+            <h1>
+              {t.title}
+              <br />
+              <span>{t.titleAccent}</span>
+            </h1>
+            <p className="hero-description">{t.description}</p>
+            <div className="hero-actions">
+              <button
+                className="button button-primary"
+                onClick={() => setModal("signup")}
+              >
+                {t.createAccount}
+                <Icon name="arrow" size={18} />
+              </button>
+              <a className="text-link" href="#why">
+                {t.discover}
+                <span aria-hidden="true"> ↓</span>
+              </a>
+            </div>
+            <div className="hero-assurance">
+              <Icon name="shield" size={17} />
+              <span>{t.assurance}</span>
+            </div>
+          </div>
+          <div className="hero-visual" aria-label={t.previewAlt}>
+            <div className="visual-glow" />
+            <div className="dashboard-card">
+              <div className="dash-top">
+                <div>
+                  <span className="dash-overline">{t.previewLabel}</span>
+                  <strong>{t.yourOverview}</strong>
+                </div>
+                <img src="./public/logo.png" alt="Seider logo" width="32" height="32" />
+              </div>
+              <div className="balance-card">
+                <span>{t.totalBalance}</span>
+                <strong>
+                  $12,840<span>.50</span>
+                </strong>
+                <div className="balance-change">
+                  <span>↗ 8.2%</span> {t.thisMonth}
+                </div>
+                <div className="balance-chart">
+                  <svg
+                    viewBox="0 0 400 96"
+                    preserveAspectRatio="none"
+                    role="presentation"
+                  >
+                    <defs>
+                      <linearGradient
+                        id="chartFill"
+                        x1="0"
+                        x2="0"
+                        y1="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="0"
+                          stopColor="#a7d9ff"
+                          stopOpacity=".36"
+                        />
+                        <stop offset="1" stopColor="#a7d9ff" stopOpacity="0" />
+                      </linearGradient>
+                    </defs>
+                    <path
+                      d="M0 75 C28 70 30 56 58 64 S96 44 120 52 S156 61 180 43 S218 51 244 32 S278 50 305 29 S344 39 370 16 S390 21 400 8 V96 H0Z"
+                      fill="url(#chartFill)"
+                    />
+                    <path
+                      d="M0 75 C28 70 30 56 58 64 S96 44 120 52 S156 61 180 43 S218 51 244 32 S278 50 305 29 S344 39 370 16 S390 21 400 8"
+                      fill="none"
+                      stroke="#62b7f1"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </div>
+              </div>
+              <div className="dash-row">
+                <div className="dash-row-head">
+                  <strong>{t.recentActivity}</strong>
+                  <span>{t.viewAll} →</span>
+                </div>
+                <div className="activity">
+                  <span className="activity-icon food">◉</span>
+                  <span>
+                    <b>{t.groceries}</b>
+                    <small>{t.today}</small>
+                  </span>
+                  <strong className="negative">−$64.20</strong>
+                </div>
+                <div className="activity">
+                  <span className="activity-icon income">↙</span>
+                  <span>
+                    <b>{t.salary}</b>
+                    <small>{t.yesterday}</small>
+                  </span>
+                  <strong className="positive">+$2,400.00</strong>
+                </div>
+                <div className="activity">
+                  <span className="activity-icon home-icon">⌂</span>
+                  <span>
+                    <b>{t.housing}</b>
+                    <small>{t.dateExample}</small>
+                  </span>
+                  <strong className="negative">−$950.00</strong>
+                </div>
+              </div>
+            </div>
+            <div className="floating-note">
+              <span className="note-icon">
+                <Icon name="chart" size={17} />
+              </span>
+              <span>
+                <b>{t.spendingInsight}</b>
+                <small>{t.spendingInsightText}</small>
+              </span>
+              <span className="note-check">✓</span>
+            </div>
+            <div className="visual-caption">
+              <span /> {t.previewCaption}
+            </div>
+          </div>
+        </section>
+
+        <section className="trust-strip" aria-label={t.principles}>
+          <span>{t.principles}</span>
+          <div>
+            <Icon name="shield" size={17} />
+            {t.privateByDesign}
+          </div>
+          <div>
+            <Icon name="layers" size={17} />
+            {t.yourFinancesOrganized}
+          </div>
+          <div>
+            <Icon name="chart" size={17} />
+            {t.insightsThatMakeSense}
+          </div>
+        </section>
+
+        <section className="features-section" id="why">
+          <div className="section-heading">
+            <span className="eyebrow">{t.whyEyebrow}</span>
+            <h2>{t.whyTitle}</h2>
+            <p>{t.whyDescription}</p>
+          </div>
+          <div className="feature-grid">
+            <article className="feature-card">
+              <span className="feature-icon blue">
+                <Icon name="layers" />
+              </span>
+              <h3>{t.featureOrganize}</h3>
+              <p>{t.featureOrganizeText}</p>
+            </article>
+            <article className="feature-card">
+              <span className="feature-icon green">
+                <Icon name="chart" />
+              </span>
+              <h3>{t.featureUnderstand}</h3>
+              <p>{t.featureUnderstandText}</p>
+            </article>
+            <article className="feature-card">
+              <span className="feature-icon lavender">
+                <Icon name="shield" />
+              </span>
+              <h3>{t.featureInControl}</h3>
+              <p>{t.featureInControlText}</p>
+            </article>
+          </div>
+        </section>
+
+        <section className="support-section" id="support">
+          <div className="support-copy">
+            <span className="eyebrow">{t.supportEyebrow}</span>
+            <h2>{t.supportTitle}</h2>
+            <p>{t.supportDescription}</p>
+            <a className="support-email" href="mailto:airam2ww@gmail.com">
+              <span className="email-icon">
+                <Icon name="mail" />
+              </span>
+              <span>
+                <small>{t.directSupport}</small>
+                <b>airam2ww@gmail.com</b>
+              </span>
+              <Icon name="arrow" size={17} />
+            </a>
+          </div>
+          <form className="support-form" onSubmit={submitSupport}>
+            <h3>{t.sendNote}</h3>
+            <p>{t.sendNoteDescription}</p>
+            <label>
+              {t.nameOptional}
+              <input
+                name="name"
+                maxLength="100"
+                autoComplete="name"
+                placeholder={t.namePlaceholder}
+              />
+            </label>
+            <label>
+              {t.emailOptional}
+              <input
+                name="email"
+                type="email"
+                maxLength="254"
+                autoComplete="email"
+                placeholder="you@example.com"
+              />
+            </label>
+            <label>
+              {t.messageLabel}
+              <textarea
+                name="message"
+                required
+                minLength="20"
+                maxLength="3000"
+                rows="4"
+                placeholder={t.messagePlaceholder}
+              />
+              <span className="field-hint">{t.messageHint}</span>
+            </label>
+            <button className="button button-primary" type="submit">
+              {t.sendMessage}
+              <Icon name="arrow" size={17} />
+            </button>
+            <small className="form-footnote">{t.supportFootnote}</small>
+          </form>
+        </section>
+      </main>
+
+      <footer className="footer">
+        <a href="#home" className="brand">
+          <img src="./public/logo.png" alt="Seider logo" width="32" height="32" />
+          Seider
+        </a>
+        <span>{t.footerTagline}</span>
+        <a href="mailto:airam2ww@gmail.com">{t.contact}</a>
+        <small>© {new Date().getFullYear()} Seider</small>
+      </footer>
+
+      <dialog
+        className="auth-dialog"
+        ref={dialogRef}
+        onClick={(event) => {
+          if (event.target === dialogRef.current) setModal(null);
+        }}
+        onClose={() => setModal(null)}
+      >
+        <button
+          className="dialog-close"
+          aria-label={t.close}
+          onClick={() => setModal(null)}
+        >
+          <Icon name="close" />
+        </button>
+        <div className="dialog-brand">
+          <img src="./public/logo.png" alt="Seider logo" width="20" height="20" />
+          Seider
+        </div>
+        <span className="eyebrow">
+          {modal === "signup" ? t.createYourAccount : t.welcomeBack}
+        </span>
+        <h2>{modal === "signup" ? t.joinSeider : t.loginTitle}</h2>
+        <p className="dialog-intro">
+          {modal === "signup" ? t.signupDescription : t.loginDescription}
+        </p>
+        <form className="auth-form" onSubmit={submitAuth}>
+          {modal === "signup" && (
+            <Field
+              label={t.name}
+              name="name"
+              type="text"
+              autoComplete="name"
+              minLength={2}
+              maxLength={80}
+              required
+              messages={t.validation}
+            />
+          )}
+          <Field
+            label={t.email}
+            name="email"
+            type="email"
+            autoComplete="email"
+            maxLength={254}
+            required
+            messages={t.validation}
+          />
+          <Field
+            label={t.password}
+            name="password"
+            type="password"
+            autoComplete={
+              modal === "signup" ? "new-password" : "current-password"
+            }
+            minLength={8}
+            maxLength={128}
+            required
+            messages={t.validation}
+            hint={modal === "signup" ? t.passwordHint : undefined}
+          />
+          <button className="button button-primary auth-submit" type="submit">
+            {modal === "signup" ? t.createAccount : t.login}
+            <Icon name="arrow" size={18} />
+          </button>
+        </form>
+        <div className="auth-switch">
+          {modal === "signup" ? t.haveAccount : t.needAccount}
+          <button
+            onClick={() => {
+              setNotice("");
+              setModal(modal === "signup" ? "login" : "signup");
+            }}
+          >
+            {modal === "signup" ? t.login : t.signUp}
+          </button>
+        </div>
+        <small className="auth-privacy">
+          <Icon name="lock" size={14} />
+          {t.authPrivacy}
+        </small>
+      </dialog>
+      {notice && (
+        <div className="toast" role="status">
+          <span>{notice}</span>
+          <button onClick={() => setNotice("")} aria-label={t.close}>
+            <Icon name="close" size={17} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Field({
+  label,
+  name,
+  type,
+  autoComplete,
+  required,
+  minLength,
+  maxLength,
+  messages,
+  hint,
+}) {
+  const [value, setValue] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const trimmed = value.trim();
+  let error = "";
+  if (touched && !trimmed) error = messages.required;
+  else if (
+    touched &&
+    type === "email" &&
+    !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)
+  )
+    error = messages.email;
+  else if (touched && minLength && value.length < minLength)
+    error = name === "name" ? messages.nameLength : messages.passwordLength;
+  const valid = touched && !error && !!trimmed;
+  return (
+    <label
+      className={`field ${focused ? "is-focused" : ""} ${error ? "has-error" : ""} ${valid ? "is-valid" : ""}`}
+    >
+      <span>
+        {label}
+        <i> *</i>
+      </span>
+      <input
+        name={name}
+        type={type}
+        value={value}
+        autoComplete={autoComplete}
+        required={required}
+        minLength={minLength}
+        maxLength={maxLength}
+        aria-invalid={!!error}
+        aria-describedby={`${name}-error`}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => {
+          setTouched(true);
+          setFocused(false);
+        }}
+        onFocus={() => setFocused(true)}
+      />
+      {hint && <small className="field-hint">{hint}</small>}
+      <small className="field-error" id={`${name}-error`} aria-live="polite">
+        {error}
+      </small>
+    </label>
+  );
+}
+
+export default App;

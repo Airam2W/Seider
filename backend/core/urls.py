@@ -16,7 +16,10 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path
+from api.views import validate_auth_input, validate_support_input
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/validate/auth/', validate_auth_input, name='validate-auth-input'),
+    path('api/validate/support/', validate_support_input, name='validate-support-input'),
 ]
