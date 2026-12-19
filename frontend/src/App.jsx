@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 import en from "./locales/en.json";
 import es from "./locales/es.json";
 import ja from "./locales/ja.json";
 import ko from "./locales/ko.json";
+import { apiRequest } from "./api";
+import Timeline from "./Timeline";
 
 import 'primeicons/primeicons.css';
         
@@ -87,10 +89,76 @@ function Icon({ name, size = 20 }) {
 }
 
 function App() {
+  const isTimelineRoute = () =>
+    window.location.pathname.endsWith("/timeline") || window.location.hash === "#timeline";
+  const [timelinePath, setTimelinePath] = useState(isTimelineRoute);
+  const [ready, setReady] = useState(false);
+  const [user, setUser] = useState(null);
+  const [sessionError, setSessionError] = useState("");
+  const rootLanguage = languages[localStorage.getItem("seider.language") || "en"] || en;
+
+  const verifySession = useCallback(async () => {
+    try {
+      const response = await apiRequest("/api/auth/session/");
+      if (response.ok) {
+        const session = await response.json();
+        if (!timelinePath) {
+          window.location.hash = "timeline";
+          setTimelinePath(true);
+          return;
+        }
+        setUser(session.user);
+        const remaining = session.expiresAt - Date.now();
+        window.sessionExpiryTimer && window.clearTimeout(window.sessionExpiryTimer);
+        window.sessionExpiryTimer = window.setTimeout(() => {
+          window.location.replace(`${import.meta.env.BASE_URL}?login=1`);
+        }, Math.max(0, remaining));
+      } else if (response.status === 401 && timelinePath) {
+        window.location.replace(`${import.meta.env.BASE_URL}?login=1`);
+        return;
+      } else if (timelinePath) {
+        setSessionError(rootLanguage.sessionVerifyError);
+      }
+    } catch {
+      if (timelinePath) setSessionError(rootLanguage.sessionConnectionError);
+    }
+    setReady(true);
+  }, [timelinePath, rootLanguage]);
+
+  useEffect(() => {
+    const checkTimer = window.setTimeout(verifySession, 0);
+    return () => window.clearTimeout(checkTimer);
+  }, [verifySession]);
+
+  useEffect(() => {
+    return () => window.clearTimeout(window.sessionExpiryTimer);
+  }, []);
+
+  useEffect(() => {
+    const syncRoute = () => setTimelinePath(isTimelineRoute());
+    window.addEventListener("hashchange", syncRoute);
+    window.addEventListener("popstate", syncRoute);
+    return () => {
+      window.removeEventListener("hashchange", syncRoute);
+      window.removeEventListener("popstate", syncRoute);
+    };
+  }, []);
+
+  if (!ready) return <div className="session-screen" role="status"><span className="session-spinner"/><p>{rootLanguage.sessionChecking}</p></div>;
+  if (timelinePath && sessionError) return <div className="session-screen"><span className="session-error-icon">!</span><h1>{rootLanguage.sessionUnavailable}</h1><p>{sessionError}</p><button className="button button-primary" onClick={() => { setSessionError(""); setReady(false); verifySession(); }}>{rootLanguage.sessionRetry}</button><button className="session-home-link" onClick={() => window.location.assign(import.meta.env.BASE_URL)}>{rootLanguage.sessionHome}</button></div>;
+  if (timelinePath && user) return <Timeline user={user} onExpired={() => window.location.replace(`${import.meta.env.BASE_URL}?login=1`)} />;
+  return <Home />;
+}
+
+function Home() {
   const [language, setLanguage] = useState(
-    () => localStorage.getItem("seider.language") || "en",
+    () => languages[localStorage.getItem("seider.language")] ? localStorage.getItem("seider.language") : "en",
   );
-  const [modal, setModal] = useState(null);
+  const [modal, setModal] = useState(() =>
+    new URLSearchParams(window.location.search).get("login") === "1"
+      ? "login"
+      : null,
+  );
   const [notice, setNotice] = useState("");
   const dialogRef = useRef(null);
   const t = languages[language] || en;
@@ -113,24 +181,26 @@ function App() {
     const payload = Object.fromEntries(new FormData(form).entries());
     payload.mode = modal;
     try {
-      const response = await fetch(
-        `${import.meta.env.VITE_API_URL || "http://localhost:8000"}/api/validate/auth/`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        },
-      );
+      const endpoint = modal === "signup" ? "/api/auth/register/" : "/api/auth/login/";
+      const response = await apiRequest(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
       const result = await response.json();
       if (!response.ok) {
-        setNotice(
-          Object.values(result.errors || {})
-            .flat()
-            .join(" "),
-        );
+        const errorFields = Object.keys(result.errors || {});
+        const message = errorFields.includes("credentials")
+          ? t.authInvalidCredentials
+          : errorFields.includes("password")
+            ? t.authWeakPassword
+            : errorFields.includes("email")
+              ? t.authEmailUsed
+              : Object.values(result.errors || {}).flat().join(" ");
+        setNotice(message);
         return;
       }
-      setNotice(t.authNotice);
+      window.location.hash = "timeline";
     } catch {
       setNotice(t.backendUnavailable);
     }
@@ -171,7 +241,7 @@ function App() {
     <div className="site-shell">
       <header className="topbar">
         <a href="#home" className="brand" aria-label="Seider home">
-          <img src="./public/logo.png" alt="Seider logo" width="32" height="32" />
+          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="Seider logo" width="32" height="32" />
           Seider
         </a>
         <nav className="nav-links" aria-label={t.mainNav}>
@@ -248,7 +318,7 @@ function App() {
                   <span className="dash-overline">{t.previewLabel}</span>
                   <strong>{t.yourOverview}</strong>
                 </div>
-                <img src="./public/logo.png" alt="Seider logo" width="32" height="32" />
+                <img src={`${import.meta.env.BASE_URL}logo.png`} alt="Seider logo" width="32" height="32" />
               </div>
               <div className="balance-card">
                 <span>{t.totalBalance}</span>
@@ -449,7 +519,7 @@ function App() {
 
       <footer className="footer">
         <a href="#home" className="brand">
-          <img src="./public/logo.png" alt="Seider logo" width="32" height="32" />
+          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="Seider logo" width="32" height="32" />
           Seider
         </a>
         <span>{t.footerTagline}</span>
@@ -460,9 +530,7 @@ function App() {
       <dialog
         className="auth-dialog"
         ref={dialogRef}
-        onClick={(event) => {
-          if (event.target === dialogRef.current) setModal(null);
-        }}
+        onCancel={(event) => event.preventDefault()}
         onClose={() => setModal(null)}
       >
         <button
@@ -473,7 +541,7 @@ function App() {
           <Icon name="close" />
         </button>
         <div className="dialog-brand">
-          <img src="./public/logo.png" alt="Seider logo" width="20" height="20" />
+          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="Seider logo" width="20" height="20" />
           Seider
         </div>
         <span className="eyebrow">

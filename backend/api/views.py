@@ -1,6 +1,19 @@
+import hashlib
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
+from django.http import JsonResponse
+from django.middleware.csrf import get_token
+from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework import serializers, status
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+
+from .authentication import COOKIE_NAME, TOKEN_LIFETIME_SECONDS, CookieJWTAuthentication, create_access_token
 
 
 class AuthValidationSerializer(serializers.Serializer):
@@ -48,3 +61,87 @@ def validate_support_input(request):
     if not serializer.is_valid():
         return Response({"valid": False, "errors": serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
     return Response({"valid": True, "subject": serializer.validated_data["subject"], "message": "Input is valid. Email delivery is not implemented yet."})
+
+
+@ensure_csrf_cookie
+@api_view(["GET"])
+def csrf_token(request):
+    return JsonResponse({"csrfToken": get_token(request)})
+
+
+def _set_auth_cookie(response, user):
+    response.set_cookie(
+        COOKIE_NAME,
+        create_access_token(user),
+        max_age=TOKEN_LIFETIME_SECONDS,
+        httponly=True,
+        secure=settings.AUTH_COOKIE_SECURE,
+        samesite=settings.AUTH_COOKIE_SAMESITE,
+        path="/",
+    )
+    return response
+
+
+@csrf_protect
+@api_view(["POST"])
+def register_account(request):
+    serializer = AuthValidationSerializer(data={**request.data, "mode": "signup"})
+    if not serializer.is_valid():
+        return Response({"errors": serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
+    values = serializer.validated_data
+    email = values["email"].strip().casefold()
+    User = get_user_model()
+    username = f"seider_{hashlib.sha256(email.encode()).hexdigest()}"
+    user = User(username=username, email=email, first_name=values["name"])
+    try:
+        validate_password(values["password"], user=user)
+    except DjangoValidationError as exc:
+        return Response({"errors": {"password": list(exc.messages)}}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(
+                username=username,
+                email=email,
+                password=values["password"],
+                first_name=values["name"],
+            )
+    except IntegrityError:
+        return Response({"errors": {"email": ["An account with this email already exists."]}}, status=status.HTTP_409_CONFLICT)
+    response = Response({"authenticated": True, "user": {"name": user.first_name, "email": user.email}}, status=status.HTTP_201_CREATED)
+    return _set_auth_cookie(response, user)
+
+
+@csrf_protect
+@api_view(["POST"])
+def login_account(request):
+    serializer = AuthValidationSerializer(data={**request.data, "mode": "login"})
+    if not serializer.is_valid():
+        return Response({"errors": serializer.errors}, status=status.HTTP_400_BAD_REQUEST)
+    values = serializer.validated_data
+    email = values["email"].strip().casefold()
+    user = get_user_model().objects.filter(email__iexact=email, is_active=True).first()
+    if user is not None and not user.check_password(values["password"]):
+        user = None
+    if user is None:
+        return Response({"errors": {"credentials": ["Email or password is incorrect."]}}, status=status.HTTP_401_UNAUTHORIZED)
+    response = Response({"authenticated": True, "user": {"name": user.first_name, "email": user.email}})
+    return _set_auth_cookie(response, user)
+
+
+@api_view(["GET"])
+@authentication_classes([CookieJWTAuthentication])
+@permission_classes([IsAuthenticated])
+def current_session(request):
+    return Response({
+        "authenticated": True,
+        "expiresAt": request.auth["exp"] * 1000,
+        "user": {"name": request.user.first_name, "email": request.user.email},
+    })
+
+
+@csrf_protect
+@api_view(["POST"])
+def logout_account(request):
+    response = Response({"authenticated": False})
+    response.delete_cookie(COOKIE_NAME, path="/", samesite=settings.AUTH_COOKIE_SAMESITE)
+    return response
