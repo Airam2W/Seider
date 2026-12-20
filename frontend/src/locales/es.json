@@ -126,7 +126,8 @@
     "scrollBottom": "Ir al final",
     "darkMode": "Cambiar tema oscuro",
     "signOutError": "No pudimos cerrar sesión. Comprueba tu conexión e inténtalo de nuevo.",
-    "sessionExpired": "Tu sesión segura venció. Inicia sesión de nuevo."
+    "sessionExpired": "Tu sesión segura venció. Inicia sesión de nuevo.",
+    "loggingOut": "Cerrando sesión…"
   },
   "sessionChecking": "Comprobando tu sesión segura…",
   "sessionUnavailable": "Timeline no está disponible temporalmente",
@@ -134,7 +135,15 @@
   "sessionConnectionError": "No pudimos conectar con el servidor. Comprueba la conexión e inténtalo de nuevo.",
   "sessionRetry": "Reintentar",
   "sessionHome": "Volver a Home",
-  "authInvalidCredentials": "El correo o la contraseña no son correctos.",
+  "authInvalidCredentials": "El correo o la contraseña podrían ser incorrectos. Revisa ambos campos e inténtalo de nuevo.",
   "authWeakPassword": "Elige una contraseña más segura de al menos 8 caracteres.",
-  "authEmailUsed": "Ya existe una cuenta con este correo."
+  "authEmailUsed": "Ya existe una cuenta con este correo.",
+  "signingIn": "Iniciando sesión…",
+  "creatingAccount": "Creando tu cuenta…",
+  "sendingMessage": "Enviando…",
+  "loggingOut": "Cerrando sesión…",
+  "showPassword": "Mostrar contraseña",
+  "hidePassword": "Ocultar contraseña",
+  "authUnknownError": "No pudimos completar la solicitud. Revisa tus datos e inténtalo de nuevo.",
+  "supportInvalid": "Revisa tu mensaje e inténtalo de nuevo."
 }

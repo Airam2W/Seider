@@ -126,7 +126,8 @@
     "scrollBottom": "Scroll to bottom",
     "darkMode": "Toggle dark mode",
     "signOutError": "Could not sign out. Check your connection and try again.",
-    "sessionExpired": "Your secure session has expired. Please sign in again."
+    "sessionExpired": "Your secure session has expired. Please sign in again.",
+    "loggingOut": "Signing out…"
   },
   "sessionChecking": "Checking your secure session…",
   "sessionUnavailable": "Timeline is temporarily unavailable",
@@ -134,7 +135,15 @@
   "sessionConnectionError": "We could not reach the server. Check your connection and try again.",
   "sessionRetry": "Try again",
   "sessionHome": "Return to Home",
-  "authInvalidCredentials": "Email or password is incorrect.",
+  "authInvalidCredentials": "Your email or password may be incorrect. Check both fields and try again.",
   "authWeakPassword": "Choose a stronger password with at least 8 characters.",
-  "authEmailUsed": "An account with this email already exists."
+  "authEmailUsed": "An account with this email already exists.",
+  "signingIn": "Signing in…",
+  "creatingAccount": "Creating your account…",
+  "sendingMessage": "Sending…",
+  "loggingOut": "Signing out…",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password",
+  "authUnknownError": "We could not complete that request. Please check your information and try again.",
+  "supportInvalid": "Please check your message and try again."
 }

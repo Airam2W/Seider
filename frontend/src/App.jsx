@@ -154,13 +154,19 @@ function Home() {
   const [language, setLanguage] = useState(
     () => languages[localStorage.getItem("seider.language")] ? localStorage.getItem("seider.language") : "en",
   );
+  const languageRef = useRef(language);
   const [modal, setModal] = useState(() =>
     new URLSearchParams(window.location.search).get("login") === "1"
       ? "login"
       : null,
   );
   const [notice, setNotice] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSendingSupport, setIsSendingSupport] = useState(false);
+  const [supportError, setSupportError] = useState("");
   const dialogRef = useRef(null);
+  const noticeRef = useRef(null);
   const t = languages[language] || en;
 
   useEffect(() => {
@@ -174,12 +180,43 @@ function Home() {
     else if (dialogRef.current?.open) dialogRef.current.close();
   }, [modal]);
 
+  useEffect(() => {
+    if (notice && modal) noticeRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [notice, modal]);
+
+  const openAuth = (type) => {
+    setNotice("");
+    setFieldErrors({});
+    setModal(type);
+  };
+
+  const changeLanguage = (nextLanguage) => {
+    languageRef.current = nextLanguage;
+    setLanguage(nextLanguage);
+  };
+
   const submitAuth = async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
-    if (!form.reportValidity()) return;
     const payload = Object.fromEntries(new FormData(form).entries());
     payload.mode = modal;
+    payload.email = payload.email.trim();
+    if (payload.name) payload.name = payload.name.trim();
+    const nextErrors = {};
+    if (modal === "signup" && (!payload.name || payload.name.length < 2))
+      nextErrors.name = t.validation.nameLength;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(payload.email))
+      nextErrors.email = t.validation.email;
+    if (!payload.password || payload.password.length < 8)
+      nextErrors.password = t.validation.passwordLength;
+    if (Object.keys(nextErrors).length) {
+      setFieldErrors(nextErrors);
+      form.elements[nextErrors.name ? "name" : nextErrors.email ? "email" : "password"]?.focus();
+      return;
+    }
+    setFieldErrors({});
+    setNotice("");
+    setIsSubmitting(true);
     try {
       const endpoint = modal === "signup" ? "/api/auth/register/" : "/api/auth/login/";
       const response = await apiRequest(endpoint, {
@@ -190,28 +227,49 @@ function Home() {
       const result = await response.json();
       if (!response.ok) {
         const errorFields = Object.keys(result.errors || {});
-        const message = errorFields.includes("credentials")
-          ? t.authInvalidCredentials
-          : errorFields.includes("password")
-            ? t.authWeakPassword
-            : errorFields.includes("email")
-              ? t.authEmailUsed
-              : Object.values(result.errors || {}).flat().join(" ");
-        setNotice(message);
+        const feedback = languages[languageRef.current] || en;
+        if (errorFields.includes("credentials")) {
+          setFieldErrors({ email: feedback.authInvalidCredentials, password: feedback.authInvalidCredentials });
+        } else if (response.status === 409 || errorFields.includes("email")) {
+          setFieldErrors({ email: response.status === 409 ? feedback.authEmailUsed : feedback.validation.email });
+        } else if (errorFields.includes("password")) {
+          setFieldErrors({ password: feedback.authWeakPassword });
+        } else if (errorFields.includes("name")) {
+          setFieldErrors({ name: feedback.validation.nameLength });
+        } else {
+          setNotice(feedback.authUnknownError);
+        }
         return;
       }
       window.location.hash = "timeline";
     } catch {
-      setNotice(t.backendUnavailable);
+      setNotice((languages[languageRef.current] || en).backendUnavailable);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const submitSupport = async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
-    if (!form.reportValidity()) return;
     const payload = Object.fromEntries(new FormData(form).entries());
     payload.subject = "Message from Seider Support";
+    payload.message = payload.message.trim();
+    setSupportError("");
+    if (payload.message.length < 20) {
+      setSupportError(t.messageHint);
+      form.elements.message.focus();
+      return;
+    }
+    if (payload.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(payload.email.trim())) {
+      setSupportError(t.validation.email);
+      form.elements.email.focus();
+      return;
+    }
+    payload.email = payload.email.trim();
+    payload.name = payload.name.trim();
+    setNotice("");
+    setIsSendingSupport(true);
     try {
       const response = await fetch(
         `${import.meta.env.VITE_API_URL || "http://localhost:8000"}/api/validate/support/`,
@@ -221,19 +279,16 @@ function Home() {
           body: JSON.stringify(payload),
         },
       );
-      const result = await response.json();
       if (!response.ok) {
-        setNotice(
-          Object.values(result.errors || {})
-            .flat()
-            .join(" "),
-        );
+        setNotice((languages[languageRef.current] || en).supportInvalid);
         return;
       }
-      setNotice(t.supportNotice);
+      setNotice((languages[languageRef.current] || en).supportNotice);
       form.reset();
     } catch {
-      setNotice(t.backendUnavailable);
+      setNotice((languages[languageRef.current] || en).backendUnavailable);
+    } finally {
+      setIsSendingSupport(false);
     }
   };
 
@@ -254,7 +309,7 @@ function Home() {
             <span aria-hidden="true" className="pi pi-globe"></span>
             <select
               value={language}
-              onChange={(e) => setLanguage(e.target.value)}
+              onChange={(e) => changeLanguage(e.target.value)}
               aria-label={t.language}
             >
               {Object.keys(languageNames).map((key) => (
@@ -266,13 +321,13 @@ function Home() {
           </label>
           <button
             className="button button-quiet nav-login"
-            onClick={() => setModal("login")}
+            onClick={() => openAuth("login")}
           >
             {t.login}
           </button>
           <button
             className="button button-small"
-            onClick={() => setModal("signup")}
+            onClick={() => openAuth("signup")}
           >
             {t.getStarted}
           </button>
@@ -295,7 +350,7 @@ function Home() {
             <div className="hero-actions">
               <button
                 className="button button-primary"
-                onClick={() => setModal("signup")}
+                onClick={() => openAuth("signup")}
               >
                 {t.createAccount}
                 <Icon name="arrow" size={18} />
@@ -474,7 +529,7 @@ function Home() {
               <Icon name="arrow" size={17} />
             </a>
           </div>
-          <form className="support-form" onSubmit={submitSupport}>
+          <form className="support-form" onSubmit={submitSupport} noValidate>
             <h3>{t.sendNote}</h3>
             <p>{t.sendNoteDescription}</p>
             <label>
@@ -494,6 +549,7 @@ function Home() {
                 maxLength="254"
                 autoComplete="email"
                 placeholder="you@example.com"
+                onChange={() => supportError && setSupportError("")}
               />
             </label>
             <label>
@@ -505,12 +561,12 @@ function Home() {
                 maxLength="3000"
                 rows="4"
                 placeholder={t.messagePlaceholder}
+                onChange={() => supportError && setSupportError("")}
               />
-              <span className="field-hint">{t.messageHint}</span>
+              <span className={`field-hint ${supportError ? "support-error" : ""}`} role={supportError ? "alert" : undefined}>{supportError || t.messageHint}</span>
             </label>
-            <button className="button button-primary" type="submit">
-              {t.sendMessage}
-              <Icon name="arrow" size={17} />
+            <button className="button button-primary" type="submit" disabled={isSendingSupport}>
+              {isSendingSupport ? <><i className="pi pi-spin pi-spinner" aria-hidden="true" />{t.sendingMessage}</> : <>{t.sendMessage}<Icon name="arrow" size={17} /></>}
             </button>
             <small className="form-footnote">{t.supportFootnote}</small>
           </form>
@@ -551,7 +607,7 @@ function Home() {
         <p className="dialog-intro">
           {modal === "signup" ? t.signupDescription : t.loginDescription}
         </p>
-        <form className="auth-form" onSubmit={submitAuth}>
+        <form className="auth-form" onSubmit={submitAuth} noValidate>
           {modal === "signup" && (
             <Field
               label={t.name}
@@ -562,6 +618,9 @@ function Home() {
               maxLength={80}
               required
               messages={t.validation}
+              externalError={fieldErrors.name}
+              passwordMessages={t}
+              onExternalErrorClear={(name) => setFieldErrors((previous) => ({ ...previous, [name]: "" }))}
             />
           )}
           <Field
@@ -572,6 +631,9 @@ function Home() {
             maxLength={254}
             required
             messages={t.validation}
+            externalError={fieldErrors.email}
+            passwordMessages={t}
+            onExternalErrorClear={(name) => setFieldErrors((previous) => ({ ...previous, [name]: "" }))}
           />
           <Field
             label={t.password}
@@ -585,19 +647,19 @@ function Home() {
             required
             messages={t.validation}
             hint={modal === "signup" ? t.passwordHint : undefined}
+            externalError={fieldErrors.password}
+            passwordMessages={t}
+            onExternalErrorClear={(name) => setFieldErrors((previous) => ({ ...previous, [name]: "" }))}
           />
-          <button className="button button-primary auth-submit" type="submit">
-            {modal === "signup" ? t.createAccount : t.login}
-            <Icon name="arrow" size={18} />
+          <button className="button button-primary auth-submit" type="submit" disabled={isSubmitting}>
+            {isSubmitting ? <><i className="pi pi-spin pi-spinner" aria-hidden="true" />{modal === "signup" ? t.creatingAccount : t.signingIn}</> : <>{modal === "signup" ? t.createAccount : t.login}<Icon name="arrow" size={18} /></>}
           </button>
         </form>
         <div className="auth-switch">
           {modal === "signup" ? t.haveAccount : t.needAccount}
           <button
-            onClick={() => {
-              setNotice("");
-              setModal(modal === "signup" ? "login" : "signup");
-            }}
+            disabled={isSubmitting}
+            onClick={() => openAuth(modal === "signup" ? "login" : "signup")}
           >
             {modal === "signup" ? t.login : t.signUp}
           </button>
@@ -606,8 +668,9 @@ function Home() {
           <Icon name="lock" size={14} />
           {t.authPrivacy}
         </small>
+        {notice && modal && <div className="toast toast-in-dialog" ref={noticeRef} role="status" aria-live="polite"><span>{notice}</span><button onClick={() => setNotice("")} aria-label={t.close}><Icon name="close" size={17} /></button></div>}
       </dialog>
-      {notice && (
+      {notice && !modal && (
         <div className="toast" role="status">
           <span>{notice}</span>
           <button onClick={() => setNotice("")} aria-label={t.close}>
@@ -629,21 +692,26 @@ function Field({
   maxLength,
   messages,
   hint,
+  externalError,
+  passwordMessages,
+  onExternalErrorClear,
 }) {
   const [value, setValue] = useState("");
   const [touched, setTouched] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const trimmed = value.trim();
-  let error = "";
-  if (touched && !trimmed) error = messages.required;
+  let validationError = "";
+  if (touched && !trimmed) validationError = messages.required;
   else if (
     touched &&
     type === "email" &&
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)
   )
-    error = messages.email;
+    validationError = messages.email;
   else if (touched && minLength && value.length < minLength)
-    error = name === "name" ? messages.nameLength : messages.passwordLength;
+    validationError = name === "name" ? messages.nameLength : messages.passwordLength;
+  const error = externalError || validationError;
   const valid = touched && !error && !!trimmed;
   return (
     <label
@@ -653,25 +721,31 @@ function Field({
         {label}
         <i> *</i>
       </span>
-      <input
-        name={name}
-        type={type}
-        value={value}
-        autoComplete={autoComplete}
-        required={required}
-        minLength={minLength}
-        maxLength={maxLength}
-        aria-invalid={!!error}
-        aria-describedby={`${name}-error`}
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={() => {
-          setTouched(true);
-          setFocused(false);
-        }}
-        onFocus={() => setFocused(true)}
-      />
+      <span className={`field-input-wrap ${type === "password" ? "has-password-toggle" : ""}`}>
+        <input
+          name={name}
+          type={type === "password" && passwordVisible ? "text" : type}
+          value={value}
+          autoComplete={autoComplete}
+          required={required}
+          minLength={minLength}
+          maxLength={maxLength}
+          aria-invalid={!!error}
+          aria-describedby={`${name}-error`}
+          onChange={(e) => {
+            setValue(e.target.value);
+            if (externalError) onExternalErrorClear?.(name);
+          }}
+          onBlur={() => {
+            setTouched(true);
+            setFocused(false);
+          }}
+          onFocus={() => setFocused(true)}
+        />
+        {type === "password" && <button className="password-toggle" type="button" aria-label={passwordVisible ? passwordMessages.hidePassword : passwordMessages.showPassword} title={passwordVisible ? passwordMessages.hidePassword : passwordMessages.showPassword} aria-pressed={passwordVisible} onClick={() => setPasswordVisible((visible) => !visible)}><i className={`pi ${passwordVisible ? "pi-eye-slash" : "pi-eye"}`} aria-hidden="true"/></button>}
+      </span>
       {hint && <small className="field-hint">{hint}</small>}
-      <small className="field-error" id={`${name}-error`} aria-live="polite">
+      <small className="field-error" id={`${name}-error`} aria-live="polite" role={error ? "alert" : undefined}>
         {error}
       </small>
     </label>

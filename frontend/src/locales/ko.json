@@ -126,7 +126,8 @@
     "scrollBottom": "맨 아래로",
     "darkMode": "다크 모드 전환",
     "signOutError": "로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
-    "sessionExpired": "보안 세션이 만료되었어요. 다시 로그인해 주세요."
+    "sessionExpired": "보안 세션이 만료되었어요. 다시 로그인해 주세요.",
+    "loggingOut": "로그아웃 중…"
   },
   "sessionChecking": "보안 세션을 확인하고 있어요…",
   "sessionUnavailable": "타임라인을 일시적으로 사용할 수 없습니다",
@@ -134,7 +135,15 @@
   "sessionConnectionError": "서버에 연결할 수 없습니다. 연결을 확인하고 다시 시도해 주세요.",
   "sessionRetry": "다시 시도",
   "sessionHome": "홈으로 돌아가기",
-  "authInvalidCredentials": "이메일 또는 비밀번호가 올바르지 않습니다.",
+  "authInvalidCredentials": "이메일 또는 비밀번호가 올바르지 않을 수 있어요. 두 항목을 확인하고 다시 시도해 주세요.",
   "authWeakPassword": "8자 이상의 더 안전한 비밀번호를 입력해 주세요.",
-  "authEmailUsed": "이 이메일로 등록된 계정이 이미 있습니다."
+  "authEmailUsed": "이 이메일로 등록된 계정이 이미 있습니다.",
+  "signingIn": "로그인 중…",
+  "creatingAccount": "계정을 만드는 중…",
+  "sendingMessage": "보내는 중…",
+  "loggingOut": "로그아웃 중…",
+  "showPassword": "비밀번호 표시",
+  "hidePassword": "비밀번호 숨기기",
+  "authUnknownError": "요청을 완료하지 못했어요. 입력 내용을 확인하고 다시 시도해 주세요.",
+  "supportInvalid": "메시지를 확인하고 다시 시도해 주세요."
 }
