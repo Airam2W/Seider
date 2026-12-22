@@ -32,6 +32,8 @@ function Timeline({ user }) {
   const [draftLanguage, setDraftLanguage] = useState(language);
   const [draftCurrency, setDraftCurrency] = useState(currency);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [entries, setEntries] = useState([]);
+  const [amountsVisible, setAmountsVisible] = useState(() => localStorage.getItem("seider.amountsVisible") !== "false");
   const t = dictionaries[language]?.timeline || dictionaries.en.timeline;
   const userName = user.name || user.email?.split("@")[0] || "";
 
@@ -40,6 +42,20 @@ function Timeline({ user }) {
     document.title = `Seider — ${t.timelineLabel}`;
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [language, t.timelineLabel]);
+
+  const loadEntries = async () => {
+    try {
+      const response = await apiRequest("/api/entries/");
+      if (response.ok) { const data = await response.json(); setEntries(data.entries || []); }
+    } catch { /* Keep the timeline available if the entry service is temporarily offline. */ }
+  };
+  useEffect(() => { loadEntries(); }, []);
+  const formatEntryTotal = (entry) => {
+    const value = Number(entry.total || 0);
+    const rate = entry.rates?.[currency];
+    const converted = rate ? value * Number(rate) : value;
+    return new Intl.NumberFormat(language, { style: "currency", currency: rate ? currency : entry.currency, maximumFractionDigits: 2 }).format(converted);
+  };
 
   const openSettings = () => {
     setDraftLanguage(language);
@@ -184,7 +200,7 @@ function Timeline({ user }) {
               <h2>{t.start}</h2>
             </div>
           </article>
-          <article className="timeline-entry entry-empty">
+          {entries.length === 0 && <article className="timeline-entry entry-empty">
             <span className="timeline-node">
               <i className="pi pi-plus" />
             </span>
@@ -201,7 +217,17 @@ function Timeline({ user }) {
                 <i className="pi pi-plus" /> {t.addEntry}
               </button>
             </div>
-          </article>
+          </article>}
+          {entries.map((entry) => <article className="timeline-entry" key={entry.id}>
+            <span className="timeline-node"><i className="pi pi-wallet" /></span>
+            <div className="timeline-entry-card saved-entry-card">
+              <div className="saved-entry-heading"><div><span className="entry-kicker">{new Date(`${entry.date}T12:00:00`).toLocaleDateString(language, { dateStyle: "medium" })}</span><h2>{entry.lines.map((line) => t.categoryNames?.[line.category?.toLowerCase()] || line.category).filter((name, index, list) => list.indexOf(name) === index).join(" · ") || t.entryTitle}</h2></div>
+                <button className="entry-amount-toggle" onClick={() => { const next = !amountsVisible; setAmountsVisible(next); localStorage.setItem("seider.amountsVisible", String(next)); }} aria-label={amountsVisible ? t.hideAmounts : t.showAmounts}><i className={`pi ${amountsVisible ? "pi-eye" : "pi-eye-slash"}`} /></button>
+                <strong className="saved-entry-total">{amountsVisible ? formatEntryTotal(entry) : "••••••"}</strong></div>
+              {entry.notes && <p>{entry.notes}</p>}
+              <details className="saved-entry-details"><summary>{t.entryDetails} · {entry.lines.length}</summary><ul>{entry.lines.map((line, index) => <li key={index}><span>{line.category}{line.subcategory ? ` / ${line.subcategory}` : ""}</span><span>{amountsVisible ? `${line.income !== "0.00" ? `+${line.income}` : ""}${line.expense !== "0.00" ? ` −${line.expense}` : ""} ${entry.currency}` : "••••"}</span></li>)}</ul>{entry.receipts?.map((receipt) => <a key={receipt.id} href={`${import.meta.env.VITE_BACKEND_URL || "http://localhost:8000"}${receipt.url}`} target="_blank" rel="noreferrer">{receipt.contentType?.startsWith("image/") ? <img className="entry-receipt-thumb" src={`${import.meta.env.VITE_BACKEND_URL || "http://localhost:8000"}${receipt.url}`} alt={receipt.name} /> : <span><i className="pi pi-file-pdf" /> {receipt.name}</span>}</a>)}</details>
+            </div>
+          </article>)}
           <article className="timeline-entry entry-welcome">
             <span className="timeline-node">
               <i className="pi pi-user" />
@@ -221,8 +247,9 @@ function Timeline({ user }) {
               <div>
                 <span className="entry-kicker">SEIDER</span>
                 <h2>{t.balanceTitle}</h2>
-                <p>{t.balancePending}</p>
+                <p>{entries.length ? (amountsVisible ? new Intl.NumberFormat(language, { style: "currency", currency, maximumFractionDigits: 2 }).format(entries.reduce((sum, item) => sum + (Number(item.total || 0) * Number(item.rates?.[currency] || 1)), 0)) : "••••••") : t.balancePending}</p>
               </div>
+              <button className="entry-amount-toggle balance-amount-toggle" onClick={() => { const next = !amountsVisible; setAmountsVisible(next); localStorage.setItem("seider.amountsVisible", String(next)); }} aria-label={amountsVisible ? t.hideAmounts : t.showAmounts}><i className={`pi ${amountsVisible ? "pi-eye" : "pi-eye-slash"}`} /></button>
               <i className="pi pi-chart-line balance-mark" />
             </div>
           </article>
@@ -289,6 +316,9 @@ function Timeline({ user }) {
         open
         onClose={() => setModal(null)}
         t={t}
+        currency={currency}
+        language={language}
+        onSaved={() => { loadEntries(); setNotice(t.entrySaved); }}
       />}
       {toolModalTitle && <SmartToolModal
         open

@@ -24,6 +24,9 @@ from api.views import (
     register_account,
     validate_auth_input,
     validate_support_input,
+    entries_api,
+    categories_api,
+    receipt_api,
 )
 
 urlpatterns = [
@@ -35,4 +38,7 @@ urlpatterns = [
     path('api/auth/login/', login_account, name='auth-login'),
     path('api/auth/session/', current_session, name='auth-session'),
     path('api/auth/logout/', logout_account, name='auth-logout'),
+    path('api/entries/', entries_api, name='entries'),
+    path('api/categories/', categories_api, name='categories'),
+    path('api/receipts/<int:receipt_id>/', receipt_api, name='receipt'),
 ]

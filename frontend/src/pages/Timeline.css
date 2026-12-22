@@ -911,3 +911,18 @@
 .logout-button .pi-spinner {
     font-size: 13px
 }
+
+.saved-entry-card { display:grid; gap:12px }
+.saved-entry-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px 14px }
+.saved-entry-heading>div { grid-column:1; grid-row:1 }
+.saved-entry-heading h2 { margin:5px 0 0 }
+.saved-entry-total { grid-column:1; color:var(--tl-blue); font:700 20px Manrope,sans-serif; font-variant-numeric:tabular-nums }
+.entry-amount-toggle { grid-column:2; grid-row:1; width:36px; height:36px; border:1px solid var(--tl-line); border-radius:50%; background:var(--tl-surface); color:var(--tl-blue); cursor:pointer }
+.balance-amount-toggle { position:absolute; right:18px; top:17px }
+.balance-entry { position:relative }
+.saved-entry-details { padding-top:9px; border-top:1px solid var(--tl-line); color:var(--tl-muted); font-size:12px }
+.saved-entry-details summary { width:max-content; cursor:pointer; font-weight:700 }
+.saved-entry-details ul { display:grid; gap:8px; margin:12px 0; padding:0; list-style:none }
+.saved-entry-details li { display:flex; justify-content:space-between; gap:12px; color:var(--tl-ink) }
+.entry-receipt-thumb { width:64px; height:64px; margin:5px; border:1px solid var(--tl-line); border-radius:8px; object-fit:cover }
+.saved-entry-details>a { color:var(--tl-blue); text-decoration:none }
