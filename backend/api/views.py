@@ -5,12 +5,15 @@ import urllib.parse
 import urllib.request
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from html import escape
+from html.parser import HTMLParser
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
@@ -62,7 +65,41 @@ DEFAULT_CATEGORIES = {
 }
 
 
+class RichNotesSanitizer(HTMLParser):
+    allowed_tags = {"p", "br", "strong", "b", "em", "i", "u", "ul", "ol", "li", "span"}
+    void_tags = {"br"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.output = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in self.allowed_tags:
+            return
+        if tag == "span":
+            color = next((value for key, value in attrs if key == "style" and value), "")
+            match = re.search(r"(?:^|;)\s*color\s*:\s*(#[0-9a-fA-F]{6})\s*(?:;|$)", color)
+            self.output.append(f'<span style="color:{match.group(1)}">' if match else "<span>")
+        else:
+            self.output.append(f"<{tag}>")
+
+    def handle_endtag(self, tag):
+        if tag in self.allowed_tags and tag not in self.void_tags:
+            self.output.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        self.output.append(escape(data))
+
+
+def sanitize_rich_notes(value):
+    sanitizer = RichNotesSanitizer()
+    sanitizer.feed(value)
+    return "".join(sanitizer.output)
+
+
 def ensure_default_categories(user):
+    if Category.objects.filter(user=user).exists():
+        return
     for key, (name, color, children) in DEFAULT_CATEGORIES.items():
         category, _ = Category.objects.get_or_create(user=user, key=key, defaults={"name": name, "color": color, "is_default": True})
         for child in children:
@@ -71,8 +108,8 @@ def ensure_default_categories(user):
 
 
 def _entry_categories(user):
-    return [{"id": category.id, "key": category.key, "name": category.name, "color": category.color,
-             "subcategories": [{"id": sub.id, "key": sub.key, "name": sub.name} for sub in category.subcategories.all()]}
+    return [{"id": category.id, "key": category.key, "name": category.name, "color": category.color, "isDefault": category.is_default,
+             "subcategories": [{"id": sub.id, "key": sub.key, "name": sub.name, "isDefault": sub.is_default} for sub in category.subcategories.all()]}
             for category in Category.objects.filter(user=user).prefetch_related("subcategories")]
 
 
@@ -104,14 +141,22 @@ def _get_historical_rates(entry_date, base):
     return rates, date.fromisoformat(rate_date) if rate_date else entry_date
 
 
-@api_view(["GET", "POST"])
+@api_view(["GET", "POST", "PUT", "DELETE"])
 @authentication_classes([CookieJWTAuthentication])
 @permission_classes([IsAuthenticated])
-def entries_api(request):
+def entries_api(request, entry_id=None):
     if request.method == "GET":
-        ensure_default_categories(request.user)
         entries = Entry.objects.filter(user=request.user).prefetch_related("lines__category", "lines__subcategory", "receipts")
         return Response({"entries": [_entry_json(item) for item in entries], "categories": _entry_categories(request.user)})
+    existing_entry = None
+    if entry_id is not None:
+        try:
+            existing_entry = Entry.objects.get(id=entry_id, user=request.user)
+        except Entry.DoesNotExist:
+            return Response({"error": "Entry not found."}, status=status.HTTP_404_NOT_FOUND)
+    if request.method == "DELETE":
+        existing_entry.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
     data = request.data
     try:
         entry_date = date.fromisoformat(str(data.get("date", "")))
@@ -125,8 +170,9 @@ def entries_api(request):
         for item in raw_lines:
             category = Category.objects.get(id=item["categoryId"], user=request.user)
             subcategory = None
-            if item.get("subcategoryId"):
-                subcategory = Subcategory.objects.get(id=item["subcategoryId"], category=category)
+            if not item.get("subcategoryId"):
+                raise ValueError("Choose a subcategory for every entry line.")
+            subcategory = Subcategory.objects.get(id=item["subcategoryId"], category=category)
             income = Decimal(str(item.get("income", "0") or "0"))
             expense = Decimal(str(item.get("expense", "0") or "0"))
             if income < 0 or expense < 0 or income > Decimal("99999999999999.99") or expense > Decimal("99999999999999.99"):
@@ -136,7 +182,7 @@ def entries_api(request):
                 total += income - expense
         if not clean_lines:
             raise ValueError("Enter an income or expense amount.")
-        notes = str(data.get("notes", ""))[:10000]
+        notes = sanitize_rich_notes(str(data.get("notes", "")))[:10000]
         rates, rate_date = _get_historical_rates(entry_date, currency)
     except (ValueError, TypeError, KeyError, InvalidOperation, Category.DoesNotExist, Subcategory.DoesNotExist, json.JSONDecodeError) as exc:
         return Response({"error": str(exc) or "Invalid entry data."}, status=status.HTTP_400_BAD_REQUEST)
@@ -160,22 +206,82 @@ def entries_api(request):
         if not valid:
             return Response({"error": "Upload a valid JPEG, PNG, WebP, HEIC image or PDF."}, status=status.HTTP_400_BAD_REQUEST)
     with transaction.atomic():
-        entry = Entry.objects.create(user=request.user, entry_date=entry_date, currency=currency, total=total,
-                                     notes=notes, rates=rates, rate_date=rate_date, rate_source="Frankfurter reference rates")
+        if existing_entry:
+            entry = existing_entry
+            entry.entry_date, entry.currency, entry.total = entry_date, currency, total
+            entry.notes, entry.rates, entry.rate_date = notes, rates, rate_date
+            entry.rate_source = "Frankfurter reference rates"
+            entry.save()
+            entry.lines.all().delete()
+        else:
+            entry = Entry.objects.create(user=request.user, entry_date=entry_date, currency=currency, total=total,
+                                         notes=notes, rates=rates, rate_date=rate_date, rate_source="Frankfurter reference rates")
         EntryLine.objects.bulk_create([EntryLine(entry=entry, category=cat, subcategory=sub, income=income, expense=expense)
                                        for cat, sub, income, expense in clean_lines])
+        for receipt_id in json.loads(data.get("removeReceiptIds", "[]")) if isinstance(data.get("removeReceiptIds", "[]"), str) else data.get("removeReceiptIds", []):
+            Receipt.objects.filter(id=receipt_id, entry=entry).delete()
         for file in files:
             Receipt.objects.create(entry=entry, filename=file.name[:255], content_type=file.content_type,
                                    size=file.size, data=file.read())
-    return Response({"entry": _entry_json(entry)}, status=status.HTTP_201_CREATED)
+    return Response({"entry": _entry_json(entry)}, status=status.HTTP_200_OK if existing_entry else status.HTTP_201_CREATED)
 
 
-@api_view(["POST"])
+@api_view(["GET", "POST", "PATCH", "DELETE"])
 @authentication_classes([CookieJWTAuthentication])
 @permission_classes([IsAuthenticated])
 def categories_api(request):
-    name = str(request.data.get("name", "")).strip()
+    if request.method == "GET":
+        return Response({"categories": _entry_categories(request.user)})
     category_id = request.data.get("categoryId")
+    subcategory_id = request.data.get("subcategoryId")
+    target_type = request.data.get("targetType", "category")
+    if request.method in ("PATCH", "DELETE"):
+        try:
+            category = Category.objects.get(id=category_id, user=request.user)
+        except Category.DoesNotExist:
+            return Response({"error": "Category not found."}, status=status.HTTP_404_NOT_FOUND)
+        if target_type == "subcategory":
+            try:
+                subcategory = Subcategory.objects.get(id=subcategory_id, category=category)
+            except Subcategory.DoesNotExist:
+                return Response({"error": "Subcategory not found."}, status=status.HTTP_404_NOT_FOUND)
+            if request.method == "DELETE":
+                if category.subcategories.count() <= 1:
+                    return Response({"error": "A category must keep at least one subcategory."}, status=status.HTTP_400_BAD_REQUEST)
+                try:
+                    subcategory.delete()
+                except ProtectedError:
+                    return Response({"error": "This subcategory is used by saved entries."}, status=status.HTTP_409_CONFLICT)
+                return Response(status=status.HTTP_204_NO_CONTENT)
+            name = str(request.data.get("name", "")).strip()
+            if len(name) < 2 or len(name) > 80:
+                return Response({"error": "Names must contain 2 to 80 characters."}, status=status.HTTP_400_BAD_REQUEST)
+            if Subcategory.objects.filter(category=category, name__iexact=name).exclude(id=subcategory.id).exists():
+                return Response({"error": "A subcategory with this name already exists."}, status=status.HTTP_409_CONFLICT)
+            subcategory.name, subcategory.is_default = name, False
+            try:
+                subcategory.save()
+            except IntegrityError:
+                return Response({"error": "A subcategory with this name already exists."}, status=status.HTTP_409_CONFLICT)
+            return Response({"id": subcategory.id, "key": subcategory.key, "name": name, "isDefault": False})
+        if request.method == "DELETE":
+            try:
+                category.delete()
+            except ProtectedError:
+                return Response({"error": "This category is used by saved entries."}, status=status.HTTP_409_CONFLICT)
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        name = str(request.data.get("name", "")).strip()
+        if len(name) < 2 or len(name) > 80:
+            return Response({"error": "Names must contain 2 to 80 characters."}, status=status.HTTP_400_BAD_REQUEST)
+        if Category.objects.filter(user=request.user, name__iexact=name).exclude(id=category.id).exists():
+            return Response({"error": "A category with this name already exists."}, status=status.HTTP_409_CONFLICT)
+        category.name, category.is_default = name, False
+        try:
+            category.save()
+        except IntegrityError:
+            return Response({"error": "A category with this name already exists."}, status=status.HTTP_409_CONFLICT)
+        return Response({"id": category.id, "key": category.key, "name": name, "color": category.color, "isDefault": False})
+    name = str(request.data.get("name", "")).strip()
     if len(name) < 2 or len(name) > 80:
         return Response({"error": "Names must contain 2 to 80 characters."}, status=status.HTTP_400_BAD_REQUEST)
     key = re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")[:60] or hashlib.sha256(name.encode()).hexdigest()[:12]
@@ -187,7 +293,62 @@ def categories_api(request):
         subcategory, created = Subcategory.objects.get_or_create(category=category, key=key, defaults={"name": name})
         return Response({"id": subcategory.id, "key": subcategory.key, "name": subcategory.name}, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
     category, created = Category.objects.get_or_create(user=request.user, key=key, defaults={"name": name, "color": "#4b9bcc"})
-    return Response({"id": category.id, "key": category.key, "name": category.name, "color": category.color, "subcategories": []}, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+    if not created:
+        return Response({"error": "A category with this name already exists."}, status=status.HTTP_409_CONFLICT)
+    subcategory_name = str(request.data.get("subcategoryName", "")).strip()
+    if len(subcategory_name) < 2 or len(subcategory_name) > 80:
+        if created:
+            category.delete()
+        return Response({"error": "A new category needs its first subcategory."}, status=status.HTTP_400_BAD_REQUEST)
+    subcategory_key = re.sub(r"[^a-z0-9]+", "-", subcategory_name.casefold()).strip("-")[:60] or hashlib.sha256(subcategory_name.encode()).hexdigest()[:12]
+    subcategory, _ = Subcategory.objects.get_or_create(category=category, key=subcategory_key, defaults={"name": subcategory_name})
+    return Response({"id": category.id, "key": category.key, "name": category.name, "color": category.color,
+                     "subcategories": [{"id": item.id, "key": item.key, "name": item.name} for item in category.subcategories.all()]}, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+@api_view(["PATCH"])
+@authentication_classes([CookieJWTAuthentication])
+@permission_classes([IsAuthenticated])
+def profile_api(request):
+    name = str(request.data.get("name", "")).strip()
+    if len(name) < 2 or len(name) > 80:
+        return Response({"error": "Name must contain 2 to 80 characters."}, status=status.HTTP_400_BAD_REQUEST)
+    request.user.first_name = name
+    request.user.save(update_fields=["first_name"])
+    return Response({"name": name, "email": request.user.email})
+
+
+@api_view(["POST"])
+@authentication_classes([CookieJWTAuthentication])
+@permission_classes([IsAuthenticated])
+def delete_entries_api(request):
+    password = str(request.data.get("password", ""))
+    phrase = str(request.data.get("confirmation", ""))
+    if not request.user.check_password(password):
+        return Response({"error": "The password is incorrect."}, status=status.HTTP_400_BAD_REQUEST)
+    if phrase != "DELETE ENTRIES":
+        return Response({"error": "Confirmation phrase does not match."}, status=status.HTTP_400_BAD_REQUEST)
+    Entry.objects.filter(user=request.user).delete()
+    return Response({"deleted": True})
+
+
+@api_view(["POST"])
+@authentication_classes([CookieJWTAuthentication])
+@permission_classes([IsAuthenticated])
+def delete_account_api(request):
+    password = str(request.data.get("password", ""))
+    phrase = str(request.data.get("confirmation", ""))
+    if not request.user.check_password(password):
+        return Response({"error": "The password is incorrect."}, status=status.HTTP_400_BAD_REQUEST)
+    if phrase != "DELETE MY ACCOUNT":
+        return Response({"error": "Confirmation phrase does not match."}, status=status.HTTP_400_BAD_REQUEST)
+    response = Response({"deleted": True})
+    with transaction.atomic():
+        Entry.objects.filter(user=request.user).delete()
+        Category.objects.filter(user=request.user).delete()
+        request.user.delete()
+    response.delete_cookie(COOKIE_NAME, path="/", samesite=settings.AUTH_COOKIE_SAMESITE)
+    return response
 
 
 @api_view(["GET"])
@@ -296,7 +457,7 @@ def current_session(request):
     return Response({
         "authenticated": True,
         "expiresAt": request.auth["exp"] * 1000,
-        "user": {"name": request.user.first_name, "email": request.user.email},
+        "user": {"name": request.user.first_name, "email": request.user.email, "createdAt": request.user.date_joined.isoformat()},
     })
 
 

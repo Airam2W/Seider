@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import TimelineDialog from "./TimelineDialog";
 import { supportedCurrencies } from "./currencies";
-import { isExchangeCacheFresh, readExchangeCache, writeExchangeCache } from "./exchangeRates";
+import {
+  isExchangeCacheFresh,
+  readExchangeCache,
+  writeExchangeCache,
+} from "./exchangeRates";
 import "./modals.css";
 
 function ExchangeModal({
@@ -12,20 +16,52 @@ function ExchangeModal({
   onPreferredCurrencyChange,
   t,
 }) {
-  const [amount, setAmount] = useState("1");
-  const [fromCurrency, setFromCurrency] = useState(preferredCurrency);
-  const [toCurrency, setToCurrency] = useState(
-    preferredCurrency === "USD" ? "CAD" : "USD",
+  const supportedCodes = supportedCurrencies.map(({ code }) => code);
+  const [amount, setAmount] = useState(
+    () => localStorage.getItem("seider.exchange.amount") ?? "1",
   );
-  const [rateData, setRateData] = useState(() => readExchangeCache(preferredCurrency));
+  const [fromCurrency, setFromCurrency] = useState(() =>
+    supportedCodes.includes(localStorage.getItem("seider.exchange.from"))
+      ? localStorage.getItem("seider.exchange.from")
+      : preferredCurrency,
+  );
+  const [toCurrency, setToCurrency] = useState(() => {
+    const saved = localStorage.getItem("seider.exchange.to");
+    return supportedCodes.includes(saved) && saved !== fromCurrency
+      ? saved
+      : preferredCurrency === "USD"
+        ? "CAD"
+        : "USD";
+  });
+  const [rateData, setRateData] = useState(() => {
+    const savedFrom = localStorage.getItem("seider.exchange.from");
+    return readExchangeCache(
+      supportedCodes.includes(savedFrom) ? savedFrom : preferredCurrency,
+    );
+  });
   const [errorCurrency, setErrorCurrency] = useState("");
   const [offlineCurrency, setOfflineCurrency] = useState("");
-  const currentRates = rateData?.baseCode === fromCurrency ? rateData.rates : null;
+  const [copied, setCopied] = useState(false);
+  const currentRates =
+    rateData?.baseCode === fromCurrency ? rateData.rates : null;
+
+  useEffect(() => {
+    localStorage.setItem("seider.exchange.amount", amount);
+  }, [amount]);
+  useEffect(() => {
+    localStorage.setItem("seider.exchange.from", fromCurrency);
+  }, [fromCurrency]);
+  useEffect(() => {
+    localStorage.setItem("seider.exchange.to", toCurrency);
+  }, [toCurrency]);
 
   useEffect(() => {
     if (!open) return;
     const cachedRates = readExchangeCache(fromCurrency);
-    if (isExchangeCacheFresh(cachedRates)) return;
+    if (isExchangeCacheFresh(cachedRates)) {
+      setRateData(cachedRates);
+      return;
+    }
 
     let active = true;
     fetch(`https://open.er-api.com/v6/latest/${fromCurrency}`)
@@ -60,7 +96,9 @@ function ExchangeModal({
     setRateData(readExchangeCache(nextCurrency));
     setErrorCurrency("");
     setOfflineCurrency("");
-    setToCurrency((current) => current === nextCurrency ? fromCurrency : current);
+    setToCurrency((current) =>
+      current === nextCurrency ? fromCurrency : current,
+    );
   };
 
   const swapCurrencies = () => {
@@ -69,18 +107,30 @@ function ExchangeModal({
     setToCurrency(previousFrom);
   };
 
-  const parsedAmount = Number(amount);
+  const parsedAmount = amount.trim() === "" ? Number.NaN : Number(amount);
   const exchangeRate = currentRates?.[toCurrency];
-  const convertedAmount = Number.isFinite(parsedAmount) && exchangeRate
-    ? parsedAmount * exchangeRate
-    : null;
-  const formattedResult = convertedAmount === null
-    ? ""
-    : new Intl.NumberFormat(language, {
-        style: "currency",
-        currency: toCurrency,
-        maximumFractionDigits: 2,
-      }).format(convertedAmount);
+  const convertedAmount =
+    Number.isFinite(parsedAmount) && exchangeRate
+      ? parsedAmount * exchangeRate
+      : null;
+  const formattedResult =
+    convertedAmount === null
+      ? ""
+      : new Intl.NumberFormat(language, {
+          style: "currency",
+          currency: toCurrency,
+          maximumFractionDigits: 2,
+        }).format(convertedAmount);
+  const copyResult = async () => {
+    if (convertedAmount === null) return;
+    try {
+      await navigator.clipboard.writeText(formattedResult);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
   const lastUpdated = rateData?.lastUpdateUnix
     ? new Intl.DateTimeFormat(language, {
         dateStyle: "medium",
@@ -103,15 +153,26 @@ function ExchangeModal({
 
         <label className="exchange-amount-field">
           <span>{t.amountToConvert}</span>
-          <input
-            type="number"
-            min="0"
-            step="any"
-            inputMode="decimal"
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-            aria-label={t.amountToConvert}
-          />
+          <span className="exchange-amount-input">
+            <input
+              type="number"
+              min="0"
+              step="any"
+              inputMode="decimal"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              aria-label={t.amountToConvert}
+            />
+            <button
+              type="button"
+              onClick={() => setAmount("")}
+              disabled={!amount}
+              aria-label={t.clearAmount}
+              title={t.clearAmount}
+            >
+              <i className="pi pi-eraser" />
+            </button>
+          </span>
         </label>
 
         <div className="exchange-currency-row">
@@ -139,42 +200,82 @@ function ExchangeModal({
         </div>
 
         <div className="exchange-result" aria-live="polite">
-          {currentRates && convertedAmount !== null ? (
+          {amount.trim() === "" ? (
+            <span>{t.enterAmountToConvert}</span>
+          ) : currentRates && convertedAmount !== null ? (
             <>
-              <span>{amount} {fromCurrency} {t.convertedAmount}</span>
+              <span>
+                {amount} {fromCurrency} {t.convertedAmount}
+              </span>
               <strong>{formattedResult}</strong>
+              <button
+                className="exchange-copy"
+                type="button"
+                onClick={copyResult}
+              >
+                <i className={`pi ${copied ? "pi-check" : "pi-copy"}`} />{" "}
+                {copied ? t.copiedAmount : t.copyAmount}
+              </button>
               <small>
-                1 {fromCurrency} = {Number(exchangeRate).toLocaleString(language, { maximumFractionDigits: 6 })} {toCurrency}
+                1 {fromCurrency} ={" "}
+                {Number(exchangeRate).toLocaleString(language, {
+                  maximumFractionDigits: 6,
+                })}{" "}
+                {toCurrency}
               </small>
             </>
           ) : errorCurrency === fromCurrency ? (
-            <span className="exchange-error"><i className="pi pi-exclamation-circle" aria-hidden="true"/> {t.exchangeError}</span>
+            <span className="exchange-error">
+              <i className="pi pi-exclamation-circle" aria-hidden="true" />{" "}
+              {t.exchangeError}
+            </span>
           ) : (
-            <span className="exchange-loading" role="status"><i className="pi pi-spin pi-spinner" aria-hidden="true"/> {t.exchangeLoading}</span>
+            <span className="exchange-loading" role="status">
+              <i className="pi pi-spin pi-spinner" aria-hidden="true" />{" "}
+              {t.exchangeLoading}
+            </span>
           )}
           {offlineCurrency === fromCurrency && currentRates && (
             <small className="exchange-offline-note">{t.exchangeOffline}</small>
           )}
         </div>
 
-        <aside className="exchange-source-card" aria-label={t.exchangeProviderNotice}>
+        <aside
+          className="exchange-source-card"
+          aria-label={t.exchangeProviderNotice}
+        >
           <div className="exchange-source-heading">
             <i className="pi pi-info-circle" aria-hidden="true" />
             <strong>{t.exchangeProviderNotice}</strong>
           </div>
           <p>
-            <a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">
-              Rates By Exchange Rate API <i className="pi pi-external-link" aria-hidden="true" />
+            <a
+              href="https://www.exchangerate-api.com"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Rates By Exchange Rate API{" "}
+              <i className="pi pi-external-link" aria-hidden="true" />
             </a>
             <span className="exchange-source-separator"> · </span>
-            <a href="https://www.exchangerate-api.com/docs/free" target="_blank" rel="noreferrer">
+            <a
+              href="https://www.exchangerate-api.com/docs/free"
+              target="_blank"
+              rel="noreferrer"
+            >
               {t.exchangeDocumentation}
             </a>
           </p>
           <small>
             {t.exchangeDailyUpdate}
-            {lastUpdated && <> · {t.exchangeLastUpdated}: {lastUpdated} UTC</>}
-            <br />{t.exchangeDisclaimer}
+            {lastUpdated && (
+              <>
+                {" "}
+                · {t.exchangeLastUpdated}: {lastUpdated} UTC
+              </>
+            )}
+            <br />
+            {t.exchangeDisclaimer}
           </small>
         </aside>
       </div>
@@ -189,7 +290,8 @@ function CurrencyPicker({ label, value, language, onChange }) {
       <select value={value} onChange={(event) => onChange(event.target.value)}>
         {supportedCurrencies.map(({ code, flag }) => (
           <option key={code} value={code}>
-            {flag}  {code} · {new Intl.DisplayNames([language], { type: "currency" }).of(code)}
+            {flag} {code} ·{" "}
+            {new Intl.DisplayNames([language], { type: "currency" }).of(code)}
           </option>
         ))}
       </select>

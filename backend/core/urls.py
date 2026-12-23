@@ -27,6 +27,9 @@ from api.views import (
     entries_api,
     categories_api,
     receipt_api,
+    profile_api,
+    delete_entries_api,
+    delete_account_api,
 )
 
 urlpatterns = [
@@ -39,6 +42,10 @@ urlpatterns = [
     path('api/auth/session/', current_session, name='auth-session'),
     path('api/auth/logout/', logout_account, name='auth-logout'),
     path('api/entries/', entries_api, name='entries'),
+    path('api/entries/<int:entry_id>/', entries_api, name='entry-detail'),
     path('api/categories/', categories_api, name='categories'),
+    path('api/profile/', profile_api, name='profile'),
+    path('api/account/delete-entries/', delete_entries_api, name='delete-entries'),
+    path('api/account/delete/', delete_account_api, name='delete-account'),
     path('api/receipts/<int:receipt_id>/', receipt_api, name='receipt'),
 ]

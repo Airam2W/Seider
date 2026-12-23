@@ -9,6 +9,7 @@ import EntryModal from "./modals/EntryModal";
 import SettingsModal from "./modals/SettingsModal";
 import SmartToolModal from "./modals/SmartToolModal";
 import { currencyCodes } from "./modals/currencies";
+import { sanitizeRichText } from "./richText";
 import "./Timeline.css";
 
 const dictionaries = { en, es, ja, ko };
@@ -31,11 +32,16 @@ function Timeline({ user }) {
   const [notice, setNotice] = useState("");
   const [draftLanguage, setDraftLanguage] = useState(language);
   const [draftCurrency, setDraftCurrency] = useState(currency);
+  const [draftProfileName, setDraftProfileName] = useState(user.name || "");
   const [loggingOut, setLoggingOut] = useState(false);
   const [entries, setEntries] = useState([]);
+  const [entriesLoaded, setEntriesLoaded] = useState(false);
+  const [editingEntry, setEditingEntry] = useState(null);
+  const [deleteEntryId, setDeleteEntryId] = useState(null);
   const [amountsVisible, setAmountsVisible] = useState(() => localStorage.getItem("seider.amountsVisible") !== "false");
+  const [profileName, setProfileName] = useState(user.name || "");
   const t = dictionaries[language]?.timeline || dictionaries.en.timeline;
-  const userName = user.name || user.email?.split("@")[0] || "";
+  const userName = profileName || user.email?.split("@")[0] || "";
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -48,8 +54,30 @@ function Timeline({ user }) {
       const response = await apiRequest("/api/entries/");
       if (response.ok) { const data = await response.json(); setEntries(data.entries || []); }
     } catch { /* Keep the timeline available if the entry service is temporarily offline. */ }
+    finally { setEntriesLoaded(true); }
   };
   useEffect(() => { loadEntries(); }, []);
+  useEffect(() => {
+    if (!entriesLoaded) return undefined;
+    const scrollKey = `seider.timeline.intro-scroll.${user.email || "user"}`;
+    if (sessionStorage.getItem(scrollKey) === "done") return undefined;
+    sessionStorage.setItem(scrollKey, "done");
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const timer = window.setTimeout(() => {
+      const start = window.scrollY;
+      const destination = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const began = performance.now();
+      const duration = 1350;
+      const animate = (now) => {
+        const progress = Math.min(1, (now - began) / duration);
+        const eased = 1 - (1 - progress) ** 3;
+        window.scrollTo(0, start + (destination - start) * eased);
+        if (progress < 1) requestAnimationFrame(animate);
+      };
+      requestAnimationFrame(animate);
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [entriesLoaded, user.email]);
   const formatEntryTotal = (entry) => {
     const value = Number(entry.total || 0);
     const rate = entry.rates?.[currency];
@@ -60,6 +88,7 @@ function Timeline({ user }) {
   const openSettings = () => {
     setDraftLanguage(language);
     setDraftCurrency(currency);
+    setDraftProfileName(profileName);
     setModal("settings");
   };
 
@@ -94,6 +123,13 @@ function Timeline({ user }) {
   const top = () => window.scrollTo({ top: 0, behavior: "smooth" });
   const bottom = () =>
     window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+  const deleteEntry = async (entryId) => {
+    try {
+      const response = await apiRequest(`/api/entries/${entryId}/`, { method: "DELETE" });
+      if (!response.ok) throw new Error();
+      setDeleteEntryId(null); await loadEntries(); setNotice(t.entryDeleted);
+    } catch { setNotice(t.entryDeleteError); }
+  };
   const tools = [
     ["futureTool", "pi pi-sparkles"],
     ["searchTool", "pi pi-search"],
@@ -119,6 +155,11 @@ function Timeline({ user }) {
           <span>Seider</span>
         </a>
         <div className="toolbar-actions">
+          <div className="smart-menu-wrap header-smart-wrap">
+            <button className={`tool-button smart-toggle ${smartOpen ? "is-open" : ""}`} aria-expanded={smartOpen} aria-label={t.smartTools} onClick={() => setSmartOpen((value) => !value)}><i className="pi pi-sparkles" /><span>{t.smartTools}</span><i className="pi pi-angle-down caret" /></button>
+            {smartOpen && <div className="smart-dropdown header-smart-dropdown" role="menu">{tools.map(([key, icon]) => <button role="menuitem" key={key} onClick={() => { setSmartOpen(false); setModal(key); }}><i className={icon} /><span>{t[key]}</span><span className="coming-badge">{t.newBadge}</span></button>)}</div>}
+          </div>
+          <button className="tool-button header-settings" onClick={openSettings} aria-label={t.settings}><i className="pi pi-cog" /><span>{t.settings}</span></button>
           <button
             className="tool-button exchange-button"
             onClick={openExchange}
@@ -151,43 +192,7 @@ function Timeline({ user }) {
       <main className="timeline-main">
         <div className="timeline-heading">
           <span className="timeline-eyebrow">{t.timelineLabel}</span>
-          <h1>{t.greeting.replace("{name}", userName)}</h1>
-          <p>{t.welcome}</p>
-        </div>
-        <div className="timeline-controls">
-          <div className="smart-menu-wrap">
-            <button
-              className={`tool-button smart-toggle ${smartOpen ? "is-open" : ""}`}
-              aria-expanded={smartOpen}
-              onClick={() => setSmartOpen((open) => !open)}
-            >
-              <i className="pi pi-sparkles" />
-              <span>{t.smartTools}</span>
-              <i className="pi pi-angle-down caret" />
-            </button>
-            {smartOpen && (
-              <div className="smart-dropdown" role="menu">
-                {tools.map(([key, icon]) => (
-                  <button
-                    role="menuitem"
-                    key={key}
-                    onClick={() => {
-                      setSmartOpen(false);
-                      setModal(key);
-                    }}
-                  >
-                    <i className={icon} />
-                    <span>{t[key]}</span>
-                    <span className="coming-badge">{t.newBadge}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <button className="tool-button" onClick={openSettings}>
-            <i className="pi pi-cog" />
-            <span>{t.settings}</span>
-          </button>
+          <div className="timeline-greeting"><span className="greeting-avatar"><i className="pi pi-user" /></span><h1>{t.greeting.replace("{name}", userName)}</h1><span className="greeting-sparkle"><i className="pi pi-sparkles" /></span></div>
         </div>
 
         <section className="timeline-track" aria-label={t.timelineLabel}>
@@ -197,7 +202,8 @@ function Timeline({ user }) {
             </span>
             <div className="timeline-entry-card">
               <span className="entry-kicker">SEIDER</span>
-              <h2>{t.start}</h2>
+              <h2>{t.firstVisitTitle}</h2>
+              <p>{t.firstVisitMessage.replace("{date}", new Intl.DateTimeFormat(language, { dateStyle: "long" }).format(user.createdAt ? new Date(user.createdAt) : new Date())).replace("{time}", new Intl.DateTimeFormat(language, { timeStyle: "short" }).format(user.createdAt ? new Date(user.createdAt) : new Date()))}</p>
             </div>
           </article>
           {entries.length === 0 && <article className="timeline-entry entry-empty">
@@ -224,35 +230,16 @@ function Timeline({ user }) {
               <div className="saved-entry-heading"><div><span className="entry-kicker">{new Date(`${entry.date}T12:00:00`).toLocaleDateString(language, { dateStyle: "medium" })}</span><h2>{entry.lines.map((line) => t.categoryNames?.[line.category?.toLowerCase()] || line.category).filter((name, index, list) => list.indexOf(name) === index).join(" · ") || t.entryTitle}</h2></div>
                 <button className="entry-amount-toggle" onClick={() => { const next = !amountsVisible; setAmountsVisible(next); localStorage.setItem("seider.amountsVisible", String(next)); }} aria-label={amountsVisible ? t.hideAmounts : t.showAmounts}><i className={`pi ${amountsVisible ? "pi-eye" : "pi-eye-slash"}`} /></button>
                 <strong className="saved-entry-total">{amountsVisible ? formatEntryTotal(entry) : "••••••"}</strong></div>
-              {entry.notes && <p>{entry.notes}</p>}
+              {entry.notes && <div className="saved-entry-notes" dangerouslySetInnerHTML={{ __html: sanitizeRichText(entry.notes) }} />}
+              <div className="saved-entry-actions"><button type="button" aria-label={t.entryEdit} title={t.entryEdit} onClick={() => { setEditingEntry(entry); setModal("edit-entry"); }}><i className="pi pi-pencil" /></button><button type="button" aria-label={t.entryDelete} title={t.entryDelete} onClick={() => setDeleteEntryId(String(entry.id))}><i className="pi pi-trash" /></button></div>
+              {deleteEntryId === String(entry.id) && <div className="entry-delete-confirm" role="alertdialog"><span>{t.entryDeleteConfirm}</span><button type="button" onClick={() => deleteEntry(entry.id)}>{t.entryDelete}</button><button type="button" onClick={() => setDeleteEntryId(null)}>{t.cancel}</button></div>}
               <details className="saved-entry-details"><summary>{t.entryDetails} · {entry.lines.length}</summary><ul>{entry.lines.map((line, index) => <li key={index}><span>{line.category}{line.subcategory ? ` / ${line.subcategory}` : ""}</span><span>{amountsVisible ? `${line.income !== "0.00" ? `+${line.income}` : ""}${line.expense !== "0.00" ? ` −${line.expense}` : ""} ${entry.currency}` : "••••"}</span></li>)}</ul>{entry.receipts?.map((receipt) => <a key={receipt.id} href={`${import.meta.env.VITE_BACKEND_URL || "http://localhost:8000"}${receipt.url}`} target="_blank" rel="noreferrer">{receipt.contentType?.startsWith("image/") ? <img className="entry-receipt-thumb" src={`${import.meta.env.VITE_BACKEND_URL || "http://localhost:8000"}${receipt.url}`} alt={receipt.name} /> : <span><i className="pi pi-file-pdf" /> {receipt.name}</span>}</a>)}</details>
             </div>
           </article>)}
-          <article className="timeline-entry entry-welcome">
-            <span className="timeline-node">
-              <i className="pi pi-user" />
-            </span>
-            <div className="timeline-entry-card">
-              <span className="entry-kicker">
-                {t.greeting.replace("{name}", userName)}
-              </span>
-              <h2>{t.welcome}</h2>
-            </div>
-          </article>
-          <article className="timeline-entry entry-balance">
-            <span className="timeline-node">
-              <i className="pi pi-wallet" />
-            </span>
-            <div className="timeline-entry-card balance-entry">
-              <div>
-                <span className="entry-kicker">SEIDER</span>
-                <h2>{t.balanceTitle}</h2>
-                <p>{entries.length ? (amountsVisible ? new Intl.NumberFormat(language, { style: "currency", currency, maximumFractionDigits: 2 }).format(entries.reduce((sum, item) => sum + (Number(item.total || 0) * Number(item.rates?.[currency] || 1)), 0)) : "••••••") : t.balancePending}</p>
-              </div>
+          <aside className="current-balance-sticky" aria-label={t.balanceTitle}>
+            <strong>{entries.length ? (amountsVisible ? new Intl.NumberFormat(language, { style: "currency", currency, maximumFractionDigits: 2 }).format(entries.reduce((sum, item) => sum + (Number(item.total || 0) * Number(item.rates?.[currency] || 1)), 0)) : "••••••") : "—"}</strong>
               <button className="entry-amount-toggle balance-amount-toggle" onClick={() => { const next = !amountsVisible; setAmountsVisible(next); localStorage.setItem("seider.amountsVisible", String(next)); }} aria-label={amountsVisible ? t.hideAmounts : t.showAmounts}><i className={`pi ${amountsVisible ? "pi-eye" : "pi-eye-slash"}`} /></button>
-              <i className="pi pi-chart-line balance-mark" />
-            </div>
-          </article>
+          </aside>
         </section>
       </main>
 
@@ -305,6 +292,10 @@ function Timeline({ user }) {
         open
         onClose={() => setModal(null)}
         user={user}
+        name={draftProfileName}
+        onNameChange={setDraftProfileName}
+        onNameUpdated={setProfileName}
+        onEntriesDeleted={() => { setEntries([]); setNotice(t.entriesDeleted); }}
         t={t}
         language={draftLanguage}
         currency={draftCurrency}
@@ -320,6 +311,7 @@ function Timeline({ user }) {
         language={language}
         onSaved={() => { loadEntries(); setNotice(t.entrySaved); }}
       />}
+      {modal === "edit-entry" && <EntryModal open onClose={() => { setModal(null); setEditingEntry(null); }} t={t} currency={editingEntry?.currency || currency} language={language} initialEntry={editingEntry} onSaved={() => { loadEntries(); setModal(null); setEditingEntry(null); setNotice(t.entryUpdated); }} />}
       {toolModalTitle && <SmartToolModal
         open
         onClose={() => setModal(null)}
