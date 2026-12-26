@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import TimelineDialog from "./TimelineDialog";
 import { supportedCurrencies } from "./currencies";
 import { apiRequest } from "../../api";
+import { useNotifications, queueNotification } from "../../components/Notifications";
 
 const languageNames = { en: "English", es: "Español", ja: "日本語", ko: "한국어" };
 
@@ -11,8 +12,9 @@ function SettingsModal({ open, onClose, user, name, onNameChange, onNameUpdated,
   const [firstSubcategory, setFirstSubcategory] = useState("");
   const [newSubs, setNewSubs] = useState({});
   const [busy, setBusy] = useState("");
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
+  const notify = useNotifications();
+  const setNotice = (message) => { if (message) notify(message, "success"); };
+  const setError = (message) => { if (message) notify(message, "error"); };
   const [confirmTarget, setConfirmTarget] = useState("");
   const [entriesPassword, setEntriesPassword] = useState("");
   const [entriesPhrase, setEntriesPhrase] = useState("");
@@ -104,14 +106,13 @@ function SettingsModal({ open, onClose, user, name, onNameChange, onNameUpdated,
       const response = await apiRequest(isEntries ? "/api/account/delete-entries/" : "/api/account/delete/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password, confirmation: phrase.trim() }) });
       if (!response.ok) throw new Error();
       if (isEntries) { setEntriesPassword(""); setEntriesPhrase(""); setConfirmTarget(""); setNotice(t.entriesDeleted); onEntriesDeleted?.(); }
-      else { onAccountDeleted?.(); window.location.replace(import.meta.env.BASE_URL); }
+      else { queueNotification(t.accountDeleted); onAccountDeleted?.(); window.location.replace(import.meta.env.BASE_URL); }
     } catch { setError(isEntries ? t.deleteEntriesError : t.deleteAccountError); }
     finally { setBusy(""); }
   };
 
   return <TimelineDialog open={open} onClose={onClose} labelledBy="settings-modal-title" closeLabel={t.dismiss} className="settings-dialog">
     <span className="timeline-eyebrow">SEIDER</span><h2 id="settings-modal-title">{t.settingsTitle}</h2><p className="dialog-description">{t.settingsIntro}</p>
-    {notice && <p className="settings-notice" role="status">{notice}</p>}{error && <p className="settings-error" role="alert">{error}</p>}
     <div className="preferences-form settings-preferences">
       <fieldset className="settings-section-card"><legend>{t.personalInformation}</legend>
         <label>{t.profileName}<input value={name} onChange={(event) => onNameChange(event.target.value)} minLength={2} maxLength={80} required /></label>

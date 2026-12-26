@@ -16,6 +16,9 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path
+from api.search import search_entries
+from api.comparison import compare_periods
+from api.spending import spending_insights
 from api.views import (
     csrf_token,
     current_session,
@@ -41,6 +44,9 @@ urlpatterns = [
     path('api/auth/login/', login_account, name='auth-login'),
     path('api/auth/session/', current_session, name='auth-session'),
     path('api/auth/logout/', logout_account, name='auth-logout'),
+    path('api/analytics/spending/', spending_insights, name='spending-insights'),
+    path('api/analytics/compare/', compare_periods, name='compare-periods'),
+    path('api/entries/search/', search_entries, name='search-entries'),
     path('api/entries/', entries_api, name='entries'),
     path('api/entries/<int:entry_id>/', entries_api, name='entry-detail'),
     path('api/categories/', categories_api, name='categories'),

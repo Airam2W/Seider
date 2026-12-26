@@ -4,10 +4,14 @@ import es from "../locales/es.json";
 import ja from "../locales/ja.json";
 import ko from "../locales/ko.json";
 import { apiRequest } from "../api";
+import { useNotifications, queueNotification } from "../components/Notifications";
 import ExchangeModal from "./modals/ExchangeModal";
 import EntryModal from "./modals/EntryModal";
 import SettingsModal from "./modals/SettingsModal";
 import SmartToolModal from "./modals/SmartToolModal";
+import SearchEntries from "./tools/SearchEntries";
+import ComparePeriods from "./tools/ComparePeriods";
+import SpendingInsights from "./tools/SpendingInsights";
 import { currencyCodes } from "./modals/currencies";
 import { sanitizeRichText } from "./richText";
 import "./Timeline.css";
@@ -29,7 +33,8 @@ function Timeline({ user }) {
   );
   const [smartOpen, setSmartOpen] = useState(false);
   const [modal, setModal] = useState(null);
-  const [notice, setNotice] = useState("");
+  const notify = useNotifications();
+  const setNotice = (message, type = "success") => notify(message, type);
   const [draftLanguage, setDraftLanguage] = useState(language);
   const [draftCurrency, setDraftCurrency] = useState(currency);
   const [draftProfileName, setDraftProfileName] = useState(user.name || "");
@@ -52,8 +57,9 @@ function Timeline({ user }) {
   const loadEntries = async () => {
     try {
       const response = await apiRequest("/api/entries/");
-      if (response.ok) { const data = await response.json(); setEntries(data.entries || []); }
-    } catch { /* Keep the timeline available if the entry service is temporarily offline. */ }
+      if (!response.ok) throw new Error();
+      const data = await response.json(); setEntries(data.entries || []);
+    } catch { notify(t.timelineLoadError, "error"); }
     finally { setEntriesLoaded(true); }
   };
   useEffect(() => { loadEntries(); }, []);
@@ -113,9 +119,10 @@ function Timeline({ user }) {
         method: "POST",
       });
       if (!response.ok) throw new Error("Sign out failed");
+      queueNotification(t.signedOut);
       window.location.replace(import.meta.env.BASE_URL);
     } catch {
-      setNotice(t.signOutError);
+      setNotice(t.signOutError, "error");
       setLoggingOut(false);
     }
   };
@@ -128,7 +135,7 @@ function Timeline({ user }) {
       const response = await apiRequest(`/api/entries/${entryId}/`, { method: "DELETE" });
       if (!response.ok) throw new Error();
       setDeleteEntryId(null); await loadEntries(); setNotice(t.entryDeleted);
-    } catch { setNotice(t.entryDeleteError); }
+    } catch { setNotice(t.entryDeleteError, "error"); }
   };
   const tools = [
     ["futureTool", "pi pi-sparkles"],
@@ -136,7 +143,7 @@ function Timeline({ user }) {
     ["spendingTool", "pi pi-chart-pie"],
     ["comparisonTool", "pi pi-chart-line"],
   ];
-  const toolModalTitle = tools.find(([key]) => key === modal)?.[0];
+  const toolModalTitle = tools.find(([key]) => key === modal && !["searchTool", "comparisonTool", "spendingTool"].includes(key))?.[0];
 
   return (
     <div className={`timeline-app ${dark ? "dark-theme" : ""}`}>
@@ -157,7 +164,7 @@ function Timeline({ user }) {
         <div className="toolbar-actions">
           <div className="smart-menu-wrap header-smart-wrap">
             <button className={`tool-button smart-toggle ${smartOpen ? "is-open" : ""}`} aria-expanded={smartOpen} aria-label={t.smartTools} onClick={() => setSmartOpen((value) => !value)}><i className="pi pi-sparkles" /><span>{t.smartTools}</span><i className="pi pi-angle-down caret" /></button>
-            {smartOpen && <div className="smart-dropdown header-smart-dropdown" role="menu">{tools.map(([key, icon]) => <button role="menuitem" key={key} onClick={() => { setSmartOpen(false); setModal(key); }}><i className={icon} /><span>{t[key]}</span><span className="coming-badge">{t.newBadge}</span></button>)}</div>}
+            {smartOpen && <div className="smart-dropdown header-smart-dropdown" role="menu">{tools.map(([key, icon]) => <button role="menuitem" key={key} onClick={() => { setSmartOpen(false); setModal(key); }}><i className={icon} /><span>{t[key]}</span>{!["searchTool", "comparisonTool", "spendingTool"].includes(key) && <span className="coming-badge">{t.newBadge}</span>}</button>)}</div>}
           </div>
           <button className="tool-button header-settings" onClick={openSettings} aria-label={t.settings}><i className="pi pi-cog" /><span>{t.settings}</span></button>
           <button
@@ -295,7 +302,7 @@ function Timeline({ user }) {
         name={draftProfileName}
         onNameChange={setDraftProfileName}
         onNameUpdated={setProfileName}
-        onEntriesDeleted={() => { setEntries([]); setNotice(t.entriesDeleted); }}
+        onEntriesDeleted={() => setEntries([])}
         t={t}
         language={draftLanguage}
         currency={draftCurrency}
@@ -312,20 +319,15 @@ function Timeline({ user }) {
         onSaved={() => { loadEntries(); setNotice(t.entrySaved); }}
       />}
       {modal === "edit-entry" && <EntryModal open onClose={() => { setModal(null); setEditingEntry(null); }} t={t} currency={editingEntry?.currency || currency} language={language} initialEntry={editingEntry} onSaved={() => { loadEntries(); setModal(null); setEditingEntry(null); setNotice(t.entryUpdated); }} />}
+      {modal === "searchTool" && <SearchEntries open onClose={() => setModal(null)} t={t} language={language} amountsVisible={amountsVisible} onEdit={(entry) => { setEditingEntry(entry); setModal("edit-entry"); }} />}
+      {modal === "comparisonTool" && <ComparePeriods onClose={() => setModal(null)} t={t} language={language} currency={currency} amountsVisible={amountsVisible} />}
+      {modal === "spendingTool" && <SpendingInsights onClose={() => setModal(null)} t={t} language={language} currency={currency} amountsVisible={amountsVisible} />}
       {toolModalTitle && <SmartToolModal
         open
         onClose={() => setModal(null)}
         toolKey={toolModalTitle}
         t={t}
       />}
-      {notice && (
-        <div className="timeline-toast" role="status">
-          <span>{notice}</span>
-          <button onClick={() => setNotice("")} aria-label={t.close}>
-            <i className="pi pi-times" />
-          </button>
-        </div>
-      )}
     </div>
   );
 }

@@ -1,0 +1,102 @@
+.search-dialog {
+  width: min(1020px, calc(100% - 32px)) !important;
+  max-height: calc(100dvh - 32px);
+  padding: 32px;
+  box-sizing: border-box;
+}
+.search-workspace {
+  display: grid;
+  grid-template-columns: minmax(220px, 290px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.search-filters, .search-results { min-width: 0; }
+.search-filters {
+  display: grid;
+  gap: 14px;
+  padding: 15px;
+  background: var(--tl-bg);
+  border: 1px solid var(--tl-line);
+  border-radius: 14px;
+}
+.search-filters label, .search-filter-fields { display: grid; gap: 7px; }
+.search-filters label, .search-filters legend, .search-filters summary {
+  color: var(--tl-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.search-query span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--tl-line);
+  border-radius: 10px;
+  background: var(--tl-surface);
+  color: var(--tl-blue);
+}
+.search-query input { border: 0 !important; padding-left: 0 !important; background: transparent !important; }
+.search-filters input, .search-filters select, .search-results select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 39px;
+  padding: 8px;
+  border: 1px solid var(--tl-line);
+  border-radius: 8px;
+  background: var(--tl-surface);
+  color: var(--tl-ink);
+  font: inherit;
+  font-size: 13px;
+}
+.search-filters summary { cursor: pointer; color: var(--tl-ink); padding: 5px 0; }
+.search-filter-fields { gap: 12px; padding-top: 9px; }
+.search-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.search-filters fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.search-filters legend { padding: 0 0 7px; }
+.search-chips, .search-result-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.search-chips button, .search-result-tags span {
+  border: 1px solid var(--tl-line);
+  border-radius: 18px;
+  background: var(--tl-surface);
+  color: var(--tl-muted);
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.search-chips button { cursor: pointer; min-height: 32px; }
+.search-chips button[aria-pressed="true"] { background: var(--tl-blue-soft); color: var(--tl-blue); border-color: var(--tl-blue); }
+.search-filters small { color: var(--tl-muted); font-size: 11px; line-height: 1.45; }
+.search-reset, .search-retry, .search-result-actions button, .search-pagination button {
+  border: 1px solid var(--tl-line);
+  background: var(--tl-surface);
+  color: var(--tl-blue);
+  border-radius: 9px;
+  padding: 8px 12px;
+  min-height: 38px;
+  font: 700 12px/1.3 system-ui, sans-serif;
+  cursor: pointer;
+}
+.search-results-head, .search-result-top, .search-result-actions, .search-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.search-results-head { margin-bottom: 12px; flex-wrap: wrap; color: var(--tl-ink); }
+.search-result-list { display: grid; gap: 10px; }
+.search-result-card { border: 1px solid var(--tl-line); border-radius: 13px; padding: 15px; background: var(--tl-bg); }
+.search-result-top time { font-size: 12px; color: var(--tl-muted); }
+.search-result-top strong { font-size: 18px; color: var(--tl-ink); font-variant-numeric: tabular-nums; }
+.search-result-tags { margin-top: 10px; }
+.search-result-card p { margin: 10px 0; color: var(--tl-ink); line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.search-result-actions { justify-content: flex-end; margin-top: 10px; }
+.search-result-actions span { margin-right: auto; color: var(--tl-muted); font-size: 12px; }
+.search-pagination { justify-content: center; margin-top: 14px; color: var(--tl-muted); font-size: 13px; }
+.search-pagination button:disabled { opacity: .45; cursor: default; }
+.search-empty { padding: 25px 12px; text-align: center; color: var(--tl-muted); border: 1px dashed var(--tl-line); border-radius: 12px; }
+.search-error { color: #bd4848; font-size: 12px; margin: 0; }
+@media (max-width: 700px) {
+  .search-dialog { width: calc(100% - 18px); max-height: calc(100dvh - 18px); padding: 26px 15px 18px; }
+  .search-workspace { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .search-chips button { min-height: 38px; }
+}

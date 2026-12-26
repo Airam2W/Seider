@@ -47,6 +47,7 @@ class Entry(models.Model):
 
     class Meta:
         ordering = ["-entry_date", "-created_at"]
+        indexes = [models.Index(fields=["user", "-entry_date", "-id"], name="entry_user_date_idx")]
 
 
 class EntryLine(models.Model):

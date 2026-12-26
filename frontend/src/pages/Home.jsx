@@ -7,6 +7,7 @@ import ja from "../locales/ja.json";
 import ko from "../locales/ko.json";
 import { apiRequest } from "../api";
 import Icon from "../components/Icon";
+import { useNotifications } from "../components/Notifications";
 
 const languages = { en, es, ja, ko };
 const languageNames = { en: "English", es: "Español", ja: "日本語", ko: "한국어" };
@@ -21,13 +22,13 @@ function Home() {
       ? "login"
       : null,
   );
-  const [notice, setNotice] = useState("");
+  const notify = useNotifications();
+  const setNotice = (message, type = "error") => { if (message) notify(message, type); };
   const [fieldErrors, setFieldErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSendingSupport, setIsSendingSupport] = useState(false);
   const [supportError, setSupportError] = useState("");
   const dialogRef = useRef(null);
-  const noticeRef = useRef(null);
   const t = languages[language] || en;
 
   useEffect(() => {
@@ -40,10 +41,6 @@ function Home() {
     if (modal) dialogRef.current?.showModal();
     else if (dialogRef.current?.open) dialogRef.current.close();
   }, [modal]);
-
-  useEffect(() => {
-    if (notice && modal) noticeRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [notice, modal]);
 
   const openAuth = (type) => {
     setNotice("");
@@ -72,6 +69,7 @@ function Home() {
       nextErrors.password = t.validation.passwordLength;
     if (Object.keys(nextErrors).length) {
       setFieldErrors(nextErrors);
+      notify(Object.values(nextErrors)[0], "error");
       form.elements[nextErrors.name ? "name" : nextErrors.email ? "email" : "password"]?.focus();
       return;
     }
@@ -100,8 +98,13 @@ function Home() {
         } else {
           setNotice(feedback.authUnknownError);
         }
+        if (errorFields.includes("credentials")) notify(feedback.authInvalidCredentials, "error");
+        else if (response.status === 409 || errorFields.includes("email")) notify(response.status === 409 ? feedback.authEmailUsed : feedback.validation.email, "error");
+        else if (errorFields.includes("password")) notify(feedback.authWeakPassword, "error");
+        else if (errorFields.includes("name")) notify(feedback.validation.nameLength, "error");
         return;
       }
+      notify((languages[languageRef.current] || en).authSuccess, "success");
       window.location.hash = "timeline";
     } catch {
       setNotice((languages[languageRef.current] || en).backendUnavailable);
@@ -119,11 +122,13 @@ function Home() {
     setSupportError("");
     if (payload.message.length < 20) {
       setSupportError(t.messageHint);
+      notify(t.messageHint, "error");
       form.elements.message.focus();
       return;
     }
     if (payload.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(payload.email.trim())) {
       setSupportError(t.validation.email);
+      notify(t.validation.email, "error");
       form.elements.email.focus();
       return;
     }
@@ -144,7 +149,7 @@ function Home() {
         setNotice((languages[languageRef.current] || en).supportInvalid);
         return;
       }
-      setNotice((languages[languageRef.current] || en).supportNotice);
+      setNotice((languages[languageRef.current] || en).supportNotice, "success");
       form.reset();
     } catch {
       setNotice((languages[languageRef.current] || en).backendUnavailable);
@@ -529,16 +534,7 @@ function Home() {
           <Icon name="lock" size={14} />
           {t.authPrivacy}
         </small>
-        {notice && modal && <div className="toast toast-in-dialog" ref={noticeRef} role="status" aria-live="polite"><span>{notice}</span><button onClick={() => setNotice("")} aria-label={t.close}><Icon name="close" size={17} /></button></div>}
       </dialog>
-      {notice && !modal && (
-        <div className="toast" role="status">
-          <span>{notice}</span>
-          <button onClick={() => setNotice("")} aria-label={t.close}>
-            <Icon name="close" size={17} />
-          </button>
-        </div>
-      )}
     </div>
   );
 }

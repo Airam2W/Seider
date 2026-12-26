@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import TimelineDialog from "./TimelineDialog";
 import { currencyCodes } from "./currencies";
 import { apiRequest, API_URL } from "../../api";
+import { useNotifications } from "../../components/Notifications";
 import { sanitizeRichText } from "../richText";
 import "./modals.css";
 
@@ -24,7 +25,9 @@ function EntryModal({ open, onClose, t, currency = "USD", language = "en", onSav
   const [groups, setGroups] = useState([{ categoryId: "", subcategoryId: "", lines: [newLine(currency)] }]);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setLocalError] = useState("");
+  const notify = useNotifications();
+  const setError = (message) => { setLocalError(message); if (message) notify(message, "error"); };
   const [newName, setNewName] = useState("");
   const [newFirstSubcategory, setNewFirstSubcategory] = useState("");
   const [newSubcategories, setNewSubcategories] = useState({});
@@ -71,7 +74,7 @@ function EntryModal({ open, onClose, t, currency = "USD", language = "en", onSav
       setCategories((old) => [...old.filter((item) => String(item.id) !== String(category.id)), category]);
       const subId = String(category.subcategories[0]?.id || "");
       setGroups((old) => old.map((group, index) => index === groupIndex ? { ...group, categoryId: String(category.id), subcategoryId: subId, lines: group.lines.map((line) => ({ ...line, subcategoryId: subId })) } : group));
-      setNewName(""); setNewFirstSubcategory(""); setError("");
+      setNewName(""); setNewFirstSubcategory(""); setError(""); notify(t.categoryCreated, "success");
     } catch { setError(t.entrySaveError); }
   };
   const addSubcategory = async (event, groupIndex, categoryId) => {
@@ -82,15 +85,16 @@ function EntryModal({ open, onClose, t, currency = "USD", language = "en", onSav
       const response = await apiRequest("/api/categories/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ categoryId, name }) });
       const value = await response.json(); if (!response.ok) throw new Error();
       setCategories((old) => old.map((item) => String(item.id) === String(categoryId) ? { ...item, subcategories: [...item.subcategories.filter((sub) => String(sub.id) !== String(value.id)), value] } : item));
-      setGroupSubcategory(groupIndex, String(value.id)); setNewSubcategories((old) => ({ ...old, [groupIndex]: "" })); setError("");
+      setGroupSubcategory(groupIndex, String(value.id)); setNewSubcategories((old) => ({ ...old, [groupIndex]: "" })); setError(""); notify(t.subcategoryCreated, "success");
     } catch { setError(t.entrySaveError); }
   };
   const applyConversion = async (groupIndex, lineIndex, field) => {
-    const line = groups[groupIndex].lines[lineIndex]; const value = amount(line.foreignAmount); if (!value) return;
+    const line = groups[groupIndex].lines[lineIndex]; const value = amount(line.foreignAmount); if (!value) { setError(t.enterAmountToConvert); return; }
     try {
       const response = await fetch(`https://api.frankfurter.dev/v2/rates?date=${entryDate}&base=${line.foreignCurrency}&quotes=${currency}`);
       if (!response.ok) throw new Error(); const rates = await response.json(); if (!rates.length) throw new Error();
       updateLine(groupIndex, lineIndex, { [field]: (value * Number(rates[0].rate)).toFixed(2), foreignAmount: "" });
+      notify(t.conversionApplied, "success");
     } catch { setError(t.entryConversionError); }
   };
   const save = async (event) => {
@@ -113,6 +117,7 @@ function EntryModal({ open, onClose, t, currency = "USD", language = "en", onSav
     const file = event.target.files?.[0]; if (!file) return;
     const preview = file.type.startsWith("image/") ? URL.createObjectURL(file) : "";
     updateLine(groupIndex, lineIndex, { receipt: file, preview });
+    notify(t.attachmentAdded, "success");
   };
 
   return <TimelineDialog open={open} onClose={onClose} labelledBy="entry-modal-title" closeLabel={t.dismiss} className="entry-dialog">

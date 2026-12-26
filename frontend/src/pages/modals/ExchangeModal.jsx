@@ -7,6 +7,7 @@ import {
   writeExchangeCache,
 } from "./exchangeRates";
 import "./modals.css";
+import { useNotifications } from "../../components/Notifications";
 
 function ExchangeModal({
   open,
@@ -16,6 +17,7 @@ function ExchangeModal({
   onPreferredCurrencyChange,
   t,
 }) {
+  const notify = useNotifications();
   const supportedCodes = supportedCurrencies.map(({ code }) => code);
   const [amount, setAmount] = useState(
     () => localStorage.getItem("seider.exchange.amount") ?? "1",
@@ -82,13 +84,13 @@ function ExchangeModal({
       .catch(() => {
         if (!active) return;
         if (cachedRates) setOfflineCurrency(fromCurrency);
-        else setErrorCurrency(fromCurrency);
+        else { setErrorCurrency(fromCurrency); notify(t.exchangeError, "error"); }
       });
 
     return () => {
       active = false;
     };
-  }, [open, fromCurrency]);
+  }, [open, fromCurrency, notify, t.exchangeError]);
 
   const changeFromCurrency = (nextCurrency) => {
     setFromCurrency(nextCurrency);
@@ -105,6 +107,7 @@ function ExchangeModal({
     const previousFrom = fromCurrency;
     changeFromCurrency(toCurrency);
     setToCurrency(previousFrom);
+    notify(t.currenciesSwapped, "success");
   };
 
   const parsedAmount = amount.trim() === "" ? Number.NaN : Number(amount);
@@ -126,9 +129,11 @@ function ExchangeModal({
     try {
       await navigator.clipboard.writeText(formattedResult);
       setCopied(true);
+      notify(t.copiedAmount, "success");
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
+      notify(t.copyFailed, "error");
     }
   };
   const lastUpdated = rateData?.lastUpdateUnix
@@ -165,7 +170,7 @@ function ExchangeModal({
             />
             <button
               type="button"
-              onClick={() => setAmount("")}
+              onClick={() => { setAmount(""); notify(t.amountCleared, "success"); }}
               disabled={!amount}
               aria-label={t.clearAmount}
               title={t.clearAmount}

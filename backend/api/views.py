@@ -119,7 +119,7 @@ def _entry_json(entry):
             "rateSource": entry.rate_source,
             "lines": [{"categoryId": line.category_id, "subcategoryId": line.subcategory_id,
                        "category": line.category.name, "subcategory": line.subcategory.name if line.subcategory else "",
-                       "income": str(line.income), "expense": str(line.expense)} for line in entry.lines.select_related("category", "subcategory")],
+                       "income": str(line.income), "expense": str(line.expense)} for line in (entry.lines.all() if "lines" in getattr(entry, "_prefetched_objects_cache", {}) else entry.lines.select_related("category", "subcategory"))],
             "receipts": [{"id": receipt.id, "name": receipt.filename, "contentType": receipt.content_type, "size": receipt.size,
                           "url": f"/api/receipts/{receipt.id}/"} for receipt in entry.receipts.all()]}
 

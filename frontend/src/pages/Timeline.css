@@ -1644,3 +1644,25 @@
         grid-template-columns: minmax(0, 1fr) auto
     }
 }
+/* Keep the settings content sized to its contents, including the final section. */
+.settings-dialog {
+    height: fit-content;
+    min-height: 0;
+    overflow-y: auto;
+    box-sizing: border-box;
+}
+
+.settings-preferences {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+}
+
+.preferences-form .settings-section-card {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    min-inline-size: 0;
+    margin: 0;
+}
