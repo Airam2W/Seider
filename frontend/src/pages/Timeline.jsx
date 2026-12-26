@@ -8,7 +8,7 @@ import { useNotifications, queueNotification } from "../components/Notifications
 import ExchangeModal from "./modals/ExchangeModal";
 import EntryModal from "./modals/EntryModal";
 import SettingsModal from "./modals/SettingsModal";
-import SmartToolModal from "./modals/SmartToolModal";
+import FutureInsights from "./tools/FutureInsights";
 import SearchEntries from "./tools/SearchEntries";
 import ComparePeriods from "./tools/ComparePeriods";
 import SpendingInsights from "./tools/SpendingInsights";
@@ -143,7 +143,6 @@ function Timeline({ user }) {
     ["spendingTool", "pi pi-chart-pie"],
     ["comparisonTool", "pi pi-chart-line"],
   ];
-  const toolModalTitle = tools.find(([key]) => key === modal && !["searchTool", "comparisonTool", "spendingTool"].includes(key))?.[0];
 
   return (
     <div className={`timeline-app ${dark ? "dark-theme" : ""}`}>
@@ -164,7 +163,7 @@ function Timeline({ user }) {
         <div className="toolbar-actions">
           <div className="smart-menu-wrap header-smart-wrap">
             <button className={`tool-button smart-toggle ${smartOpen ? "is-open" : ""}`} aria-expanded={smartOpen} aria-label={t.smartTools} onClick={() => setSmartOpen((value) => !value)}><i className="pi pi-sparkles" /><span>{t.smartTools}</span><i className="pi pi-angle-down caret" /></button>
-            {smartOpen && <div className="smart-dropdown header-smart-dropdown" role="menu">{tools.map(([key, icon]) => <button role="menuitem" key={key} onClick={() => { setSmartOpen(false); setModal(key); }}><i className={icon} /><span>{t[key]}</span>{!["searchTool", "comparisonTool", "spendingTool"].includes(key) && <span className="coming-badge">{t.newBadge}</span>}</button>)}</div>}
+            {smartOpen && <div className="smart-dropdown header-smart-dropdown" role="menu">{tools.map(([key, icon]) => <button role="menuitem" key={key} onClick={() => { setSmartOpen(false); setModal(key); }}><i className={icon} /><span>{t[key]}</span>{}</button>)}</div>}
           </div>
           <button className="tool-button header-settings" onClick={openSettings} aria-label={t.settings}><i className="pi pi-cog" /><span>{t.settings}</span></button>
           <button
@@ -322,12 +321,7 @@ function Timeline({ user }) {
       {modal === "searchTool" && <SearchEntries open onClose={() => setModal(null)} t={t} language={language} amountsVisible={amountsVisible} onEdit={(entry) => { setEditingEntry(entry); setModal("edit-entry"); }} />}
       {modal === "comparisonTool" && <ComparePeriods onClose={() => setModal(null)} t={t} language={language} currency={currency} amountsVisible={amountsVisible} />}
       {modal === "spendingTool" && <SpendingInsights onClose={() => setModal(null)} t={t} language={language} currency={currency} amountsVisible={amountsVisible} />}
-      {toolModalTitle && <SmartToolModal
-        open
-        onClose={() => setModal(null)}
-        toolKey={toolModalTitle}
-        t={t}
-      />}
+      {modal === "futureTool" && <FutureInsights onClose={() => setModal(null)} t={t} language={language} currency={currency} amountsVisible={amountsVisible} />}
     </div>
   );
 }

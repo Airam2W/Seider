@@ -19,6 +19,7 @@ from django.urls import path
 from api.search import search_entries
 from api.comparison import compare_periods
 from api.spending import spending_insights
+from api.future import future_insights
 from api.views import (
     csrf_token,
     current_session,
@@ -44,6 +45,7 @@ urlpatterns = [
     path('api/auth/login/', login_account, name='auth-login'),
     path('api/auth/session/', current_session, name='auth-session'),
     path('api/auth/logout/', logout_account, name='auth-logout'),
+    path('api/analytics/future/', future_insights, name='future-insights'),
     path('api/analytics/spending/', spending_insights, name='spending-insights'),
     path('api/analytics/compare/', compare_periods, name='compare-periods'),
     path('api/entries/search/', search_entries, name='search-entries'),

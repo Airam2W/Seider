@@ -1,0 +1,109 @@
+import { useEffect, useState } from "react";
+import { apiRequest } from "../../api";
+import TimelineDialog from "../modals/TimelineDialog";
+import "./FutureInsights.css";
+
+function localToday() {
+  const day = new Date();
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+}
+
+export default function FutureInsights({ onClose, t, language, currency, amountsVisible }) {
+  const [horizon, setHorizon] = useState("week");
+  const [request, setRequest] = useState({ horizon: "week", revision: 0 });
+  const [result, setResult] = useState(null);
+  const [state, setState] = useState("loading");
+
+  useEffect(() => {
+    if (!amountsVisible) return;
+    const controller = new AbortController();
+    setState("loading"); setResult(null);
+    apiRequest("/api/analytics/future/", {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
+      body: JSON.stringify({ horizon: request.horizon, currency, referenceDate: localToday() }),
+    }).then(async (response) => {
+      const body = await response.json();
+      if (controller.signal.aborted) return;
+      if (response.status === 422 && body.code === "insufficient_history") {
+        setResult(body); setState("insufficient"); return;
+      }
+      if (!response.ok) throw new Error();
+      setResult(body); setState("ready");
+    }).catch(() => { if (!controller.signal.aborted) setState("error"); });
+    return () => controller.abort();
+  }, [request, currency, amountsVisible]);
+
+  const generate = () => setRequest((old) => ({ horizon, revision: old.revision + 1 }));
+  const money = (value) => new Intl.NumberFormat(language, { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(value));
+  const dayLabel = (value) => new Intl.DateTimeFormat(language, { dateStyle: "medium" }).format(new Date(`${value}T12:00:00`));
+  const entries = result?.entries || [];
+  const totals = entries.map((entry) => {
+    const lines = entry.grupos.flatMap((group) => group.lineas);
+    return { income: lines.reduce((sum, line) => sum + Number(line.income), 0),
+      expense: lines.reduce((sum, line) => sum + Number(line.expense), 0) };
+  });
+  const income = totals.reduce((sum, item) => sum + item.income, 0);
+  const expense = totals.reduce((sum, item) => sum + item.expense, 0);
+  const max = Math.max(1, ...totals.flatMap((item) => [item.income, item.expense]));
+  const categoryName = (name) => t.categoryNames?.[name.toLowerCase()] || name;
+  const subcategoryName = (name) => t.subcategoryNames?.[name.toLowerCase()] || name;
+
+  return <TimelineDialog open onClose={onClose} labelledBy="future-insights-title" closeLabel={t.dismiss} className="future-dialog">
+    <span className="timeline-eyebrow">{t.toolsTitle}</span>
+    <h2 id="future-insights-title">{t.futureTool}</h2>
+    <p className="dialog-description">{t.futureIntro}</p>
+    <div className="future-controls">
+      <label>{t.futureHorizon}<select value={horizon} disabled={state === "loading"} onChange={(event) => setHorizon(event.target.value)}>
+        {["today", "tomorrow", "week", "month"].map((value) => <option value={value} key={value}>{t[`future_${value}`]}</option>)}
+      </select></label>
+      <button type="button" disabled={state === "loading" || !amountsVisible} onClick={generate}>
+        <i className={`pi ${state === "loading" ? "pi-spin pi-spinner" : "pi-sparkles"}`} aria-hidden="true" /> {t.futureGenerate}
+      </button>
+    </div>
+    {!amountsVisible ? <p className="future-note">{t.comparePrivate}</p>
+      : state === "loading" ? <p className="future-state" role="status"><i className="pi pi-spin pi-spinner" /> {t.futureLoading}</p>
+      : state === "error" ? <div className="future-state" role="alert"><p>{t.futureError}</p><button type="button" onClick={generate}>{t.searchRetry}</button></div>
+      : state === "insufficient" ? <div className="future-state"><i className="pi pi-chart-line" /><h3>{t.futureNeedTitle}</h3>
+          <p>{t.futureNeed.replace("{entries}", String(result.historyCount)).replace("{days}", String(result.historyDays))}</p>
+        </div>
+      : result && <>
+        <p className="future-note"><i className="pi pi-info-circle" aria-hidden="true" /> {t.futureDisclaimer}</p>
+        <p className="future-method">{t.futureMethod}: {result.method === "random_forest" ? t.futureForest : t.futureFrequency} · {t.futureSamples.replace("{count}", String(result.historyCount))}</p>
+        {result.skipped > 0 && <p className="future-note">{t.futureSkipped.replace("{count}", String(result.skipped))}</p>}
+        {!entries.length ? <p className="future-state">{t.futureNoForecast}</p> : <>
+          <div className="future-metrics">
+            <article><span>{t.futureIncome}</span><strong>{money(income)}</strong></article>
+            <article><span>{t.futureExpense}</span><strong>{money(expense)}</strong></article>
+            <article><span>{t.futureNet}</span><strong>{money(income - expense)}</strong></article>
+          </div>
+          <section className="future-panel">
+            <h3>{t.futureChart}</h3>
+            <div className="future-legend"><span><i className="future-dot income" /> {t.futureIncome}</span><span><i className="future-dot expense" /> {t.futureExpense}</span></div>
+            <div className="future-chart-scroll">
+              <div className="future-chart" style={{ minWidth: `${Math.max(0, entries.length * 38)}px` }}>
+                {entries.map((entry, index) => <div className="future-column" key={entry.fecha}>
+                  <div className="future-bars" aria-hidden="true">
+                    <i className="income" style={{ height: `${totals[index].income / max * 100}%` }} />
+                    <i className="expense" style={{ height: `${totals[index].expense / max * 100}%` }} />
+                  </div>
+                  <small>{new Intl.DateTimeFormat(language, { month: "short", day: "numeric" }).format(new Date(`${entry.fecha}T12:00:00`))}</small>
+                </div>)}
+              </div>
+            </div>
+          </section>
+          <section className="future-panel"><h3>{t.futureDetails}</h3>
+            {entries.map((entry) => <details className="future-entry" key={entry.fecha}>
+              <summary><span><i className="pi pi-sparkles" /> {dayLabel(entry.fecha)}</span><strong>{money(entry.total_final)}</strong></summary>
+              {entry.grupos.map((group) => <div className="future-group" key={group.categoria}>
+                <h4>{categoryName(group.categoria)}</h4>
+                {group.lineas.map((line, index) => <div className="future-line" key={index}>
+                  <span>{subcategoryName(line.subcategoria)} <small>· {t.futureScore} {new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 0 }).format(line.confidence)}</small></span>
+                  <span>{t.futureIncome}: {money(line.income)} · {t.futureExpense}: {money(line.expense)}</span>
+                </div>)}
+              </div>)}
+            </details>)}
+          </section>
+        </>}
+      </>}
+  </TimelineDialog>;
+}
