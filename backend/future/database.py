@@ -22,7 +22,7 @@ def get_engine() -> Engine:
     return create_engine(url, pool_size=1, max_overflow=0, pool_pre_ping=True)
 
 
-def load_history(user_id: int, reference_date: date) -> list[dict]:
+def load_history(user_id: int, reference_date: date, include_today: bool = False) -> list[dict]:
     # Limit the sample before joining lines so a large entry cannot displace other dates.
     statement = text("""
         WITH recent AS (
@@ -44,7 +44,7 @@ def load_history(user_id: int, reference_date: date) -> list[dict]:
     with get_engine().connect() as connection:
         connection.exec_driver_sql("SET TRANSACTION READ ONLY")
         rows = connection.execution_options(stream_results=True).execute(statement, {
-            "user_id": user_id, "start": reference_date - timedelta(days=730), "end": reference_date,
+            "user_id": user_id, "start": reference_date - timedelta(days=730), "end": reference_date + timedelta(days=1) if include_today else reference_date,
         }).mappings()
         for index, row in enumerate(rows):
             if index >= 20000:

@@ -1,0 +1,69 @@
+.onboard-page {
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at top, #eaf6ff, #f6f9fc 55%, #fff);
+  color: #1d3447;
+  font-family: "DM Sans", sans-serif;
+  padding: 20px;
+  box-sizing: border-box;
+}
+.onboard-shell { width: min(100%, 730px); margin: 0 auto; }
+.onboard-header, .onboard-actions, .onboard-language, .onboard-brand, .onboard-option {
+  display: flex; align-items: center; gap: 10px;
+}
+.onboard-header { justify-content: space-between; margin-bottom: 24px; }
+.onboard-brand { font: 800 23px Manrope, sans-serif; color: #20394d; }
+.onboard-brand img { width: 34px; height: 34px; object-fit: contain; }
+.onboard-language select, .onboard-language {
+  color: #496579; font: inherit; background: #fff; border: 1px solid #dce8f0;
+  border-radius: 10px; padding: 7px 10px;
+}
+.onboard-language select { border: 0; padding: 2px; }
+.onboard-card {
+  background: #fff; border: 1px solid #dce8f0; border-radius: 20px;
+  padding: clamp(20px, 5vw, 38px); box-shadow: 0 18px 55px #27435a12;
+}
+.onboard-progress { display: grid; gap: 9px; color: #52758d; font-size: 13px; font-weight: 700; margin-bottom: 25px; }
+.onboard-progress-bars { display: flex; gap: 6px; }
+.onboard-progress-bars i { height: 5px; flex: 1; border-radius: 5px; background: #e4edf3; }
+.onboard-progress-bars i.active { background: #388fc5; }
+.onboard-eyebrow { color: #5687a6; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; }
+.onboard-step-content { animation: onboard-appear .22s ease-out both; }
+.onboard-step-content h1 { font: 700 clamp(25px, 5vw, 34px)/1.2 Manrope, sans-serif; letter-spacing: -.8px; margin: 8px 0; }
+.onboard-step-content > p { color: #657b8d; font-size: 14px; line-height: 1.55; margin: 0 0 15px; }
+.onboard-step-content .onboard-suggestion { color: #287eaf; font-size: 12px; font-weight: 700; }
+.onboard-options { display: grid; gap: 8px; }
+.currency-options, .discovery-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.onboard-option {
+  width: 100%; min-width: 0; text-align: left; padding: 11px 13px; min-height: 52px;
+  border: 1px solid #dce8f0; border-radius: 11px; background: #f8fbfd; color: #233c50;
+  cursor: pointer; font: inherit; box-sizing: border-box;
+}
+.onboard-option > i:first-child { color: #3987b7; font-size: 17px; }
+.onboard-option span { display: grid; gap: 3px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.onboard-option strong { font-size: 14px; }
+.onboard-option small { font-size: 12px; color: #687f90; line-height: 1.4; }
+.onboard-option .onboard-check { color: #8da3b3; }
+.onboard-option[aria-pressed="true"] { border-color: #388fc5; background: #eaf6ff; }
+.onboard-option[aria-pressed="true"] .onboard-check { color: #2682ba; }
+.onboard-option.subtle { background: #fff; color: #667b8b; }
+.onboard-option.subtle[aria-pressed="true"] { background: #eaf6ff; }
+.onboard-actions { justify-content: flex-end; margin-top: 22px; }
+.onboard-actions button {
+  min-height: 44px; padding: 9px 17px; border-radius: 10px; cursor: pointer; font-weight: 700;
+  border: 1px solid #dce8f0; background: #fff; color: #38566c;
+}
+.onboard-actions .onboard-next { background: #3088bf; color: white; border-color: #3088bf; }
+.onboard-actions .onboard-back { margin-right: auto; }
+.onboard-actions button:disabled { opacity: .65; cursor: wait; }
+.onboard-privacy { display: flex; gap: 8px; justify-content: center; color: #60788a; font-size: 12px; line-height: 1.5; text-align: center; }
+.onboard-error { color: #a33d3d; font-size: 13px; }
+.onboard-page :focus-visible { outline: 2px solid #287eaf; outline-offset: 2px; }
+@keyframes onboard-appear { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 480px) {
+  .onboard-page { padding: 12px; }
+  .onboard-header { margin-bottom: 12px; }
+  .onboard-card { padding: 16px; border-radius: 14px; }
+  .currency-options, .discovery-options { grid-template-columns: 1fr; }
+  .onboard-actions .onboard-next { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .onboard-step-content { animation: none; } }

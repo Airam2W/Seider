@@ -448,17 +448,30 @@
 
 .timeline-dialog {
     position: fixed;
-    inset: 0;
     margin: auto;
     border: 1px solid var(--tl-line);
     border-radius: 17px;
-    padding: 30px 31px 25px;
+    padding: 0;
     width: min(650px, calc(100% - 32px));
-    max-height: min(680px, calc(100% - 32px));
-    overflow-y: auto;
+    max-height: min(680px, calc(100dvh - 32px));
+    overflow: hidden !important; /* Bloquea por completo el scrollbar del <dialog> */
+    display: flex;
+    flex-direction: column;
     background: var(--tl-surface);
     color: var(--tl-ink);
-    box-shadow: 0 28px 90px #0c1b2980
+    box-shadow: 0 28px 90px #0c1b2980;
+}
+
+.timeline-dialog:not([open]) {
+    display: none;
+}
+
+.timeline-dialog-body {
+    padding: 30px 31px 25px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    flex: 1;
+    min-height: 0;
 }
 
 .timeline-dialog::backdrop {

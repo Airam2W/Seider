@@ -21,8 +21,9 @@ Deploy `backend/future` as a separate private service reachable by Django. Insta
 ## Forecast behavior
 
 - Horizons are today, tomorrow, the next 7 days, or the next 30 days. The latter two begin tomorrow.
-- At least 5 usable entries across 3 dates are required. With 5–14 entries, historical weekday and month-day frequencies and medians are used. At 15 entries, a pooled random forest classifier and multi-output regressor are trained.
-- Only lines with a pattern score of at least 0.55 are returned. Scores are heuristic or model estimates and are not calibrated probabilities of real transactions.
+- Today and tomorrow require one usable entry. If the regular model finds no pattern, a low-confidence estimate uses the closest historical day and historical medians. Today's records may be used only when no earlier usable records exist. With no usable records, an estimate cannot be produced.
+- Week and month require at least 5 usable entries across 3 dates and never force a forecast. With 5–14 entries, historical weekday and month-day frequencies and medians are used. At 15 entries, a pooled random forest classifier and multi-output regressor are trained.
+- Except for the today/tomorrow fallback, only lines with a pattern score of at least 0.55 are returned. Scores are heuristic or model estimates and are not calibrated probabilities of real transactions.
 - Historical amounts are converted using each entry's saved rate. Entries without the requested rate are excluded. Current-day entries are excluded from training.
 - The sample is limited to the last 730 days and 2,000 entries. Model training uses up to 365 days and the 64 most frequently observed category/subcategory pairs. A single prediction runs at a time, with one worker per forest.
 - Forecasts are returned as projections and are never written to the financial timeline.

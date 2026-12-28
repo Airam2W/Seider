@@ -20,6 +20,7 @@ from api.search import search_entries
 from api.comparison import compare_periods
 from api.spending import spending_insights
 from api.future import future_insights
+from api.onboarding import complete_onboarding, update_preferences
 from api.views import (
     csrf_token,
     current_session,
@@ -52,6 +53,8 @@ urlpatterns = [
     path('api/entries/', entries_api, name='entries'),
     path('api/entries/<int:entry_id>/', entries_api, name='entry-detail'),
     path('api/categories/', categories_api, name='categories'),
+    path('api/onboarding/complete/', complete_onboarding, name='onboarding-complete'),
+    path('api/preferences/', update_preferences, name='preferences'),
     path('api/profile/', profile_api, name='profile'),
     path('api/account/delete-entries/', delete_entries_api, name='delete-entries'),
     path('api/account/delete/', delete_account_api, name='delete-account'),

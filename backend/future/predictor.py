@@ -19,19 +19,20 @@ Amounts = tuple[Decimal, Decimal]
 
 
 class InsufficientHistory(ValueError):
-    def __init__(self, count: int, days: int):
+    def __init__(self, count: int, days: int, minimum_entries: int = MIN_ENTRIES, minimum_days: int = MIN_DAYS):
         self.count, self.days = count, days
-        super().__init__("At least 5 entries across 3 dates are required.")
+        self.minimum_entries, self.minimum_days = minimum_entries, minimum_days
+        super().__init__(f"At least {minimum_entries} entries across {minimum_days} dates are required.")
 
 
-def prepare_history(history: list[dict], reference_date: date, currency: str) -> tuple[dict[Key, dict[date, Amounts]], int, int, int]:
+def prepare_history(history: list[dict], reference_date: date, currency: str, include_today: bool = False) -> tuple[dict[Key, dict[date, Amounts]], int, int, int]:
     series: dict[Key, dict[date, Amounts]] = defaultdict(dict)
     count = skipped = 0
     days: set[date] = set()
     start = reference_date - timedelta(days=HISTORY_DAYS)
     for entry in sorted(history, key=lambda item: item["fecha"], reverse=True)[:2000]:
         day = entry["fecha"]
-        if not start <= day < reference_date:
+        if not start <= day <= reference_date or (day == reference_date and not include_today):
             continue
         base = entry.get("moneda") or currency
         rate = Decimal(1) if base == currency else Decimal(str((entry.get("tipos_cambio") or {}).get(currency, 0)))
@@ -137,24 +138,68 @@ def rounded(value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def predict_entries(history: list[dict], horizon: str, reference_date: date | None = None, currency: str = "USD") -> list[dict]:
+def nearest_forecast(series: dict[Key, dict[date, Amounts]], target: date) -> dict[date, list[tuple[Key, Decimal, Decimal, float]]]:
+    # Select the closest observed day by calendar similarity, then use each
+    # selected line's historical median. This is a fallback, not a probability.
+    observed = {day for values in series.values() for day in values}
+    if not observed:
+        return {}
+
+    def distance(day: date) -> tuple[float, int]:
+        weekday_gap = abs(day.weekday() - target.weekday())
+        weekday_gap = min(weekday_gap, 7 - weekday_gap)
+        month_gap = abs(day.day - target.day)
+        return (weekday_gap + month_gap / 31 + (target - day).days / 730 * 0.25, -day.toordinal())
+
+    closest = min(observed, key=distance)
+    lines = []
+    for key, values in series.items():
+        if closest in values:
+            income = median(value[0] for value in values.values())
+            expense = median(value[1] for value in values.values())
+            lines.append((key, income, expense, 0.0))
+    return {target: lines} if lines else {}
+
+
+def forecast_with_metadata(history: list[dict], horizon: str, reference_date: date | None = None, currency: str = "USD") -> tuple[list[dict], dict]:
     if horizon not in HORIZON_DAYS:
         raise ValueError("Unknown horizon")
     reference = reference_date or date.today()
-    series, count, days, _ = prepare_history(history, reference, currency)
-    if count < MIN_ENTRIES or days < MIN_DAYS:
-        raise InsufficientHistory(count, days)
-    # Limit model size to the most frequently observed category/subcategory pairs.
+    short = horizon in ("today", "tomorrow")
+    series, count, days, skipped = prepare_history(history, reference, currency)
+    # Today is never used for model training. It can supply the last-resort
+    # estimate when the account has no earlier usable observations.
+    if short and not series:
+        series, count, days, skipped = prepare_history(history, reference, currency, include_today=True)
+    minimum_entries, minimum_days = (1, 1) if short else (MIN_ENTRIES, MIN_DAYS)
+    if count < minimum_entries or days < minimum_days:
+        raise InsufficientHistory(count, days, minimum_entries, minimum_days)
     series = dict(sorted(series.items(), key=lambda item: (-len(item[1]), item[0]))[:MAX_SERIES])
     offset, length = HORIZON_DAYS[horizon]
     dates = [reference + timedelta(days=offset + i) for i in range(length)]
-    forecast = forest_forecast(series, dates, reference) if count >= MODEL_THRESHOLD else heuristic_forecast(series, dates, reference)
+    enough_for_model = count >= MIN_ENTRIES and days >= MIN_DAYS
+    method = "random_forest" if count >= MODEL_THRESHOLD else "frequency"
+    if enough_for_model:
+        forecast = forest_forecast(series, dates, reference) if count >= MODEL_THRESHOLD else heuristic_forecast(series, dates, reference)
+    else:
+        forecast = {}
+    if short and not forecast:
+        forecast = nearest_forecast(series, dates[0])
+        method = "nearest"
+
     result = []
     for day, lines in sorted(forecast.items()):
         groups: dict[str, list[dict]] = defaultdict(list)
         total = Decimal(0)
         for (category, subcategory), income, expense, confidence in lines:
+            original_income, original_expense = income, expense
             income, expense = rounded(income), rounded(expense)
+            if short:
+                # Preserve a nonzero observation at the displayed precision.
+                if original_income > 0 and not income:
+                    income = Decimal("0.01")
+                if original_expense > 0 and not expense:
+                    expense = Decimal("0.01")
             if not income and not expense:
                 continue
             total += income - expense
@@ -164,4 +209,8 @@ def predict_entries(history: list[dict], horizon: str, reference_date: date | No
             result.append({"fecha": day, "notas": "", "total_final": rounded(total),
                            "grupos": [{"categoria": name, "lineas": items} for name, items in groups.items()],
                            "is_predicted": True})
-    return result
+    return result, {"count": count, "days": days, "skipped": skipped, "method": method}
+
+
+def predict_entries(history: list[dict], horizon: str, reference_date: date | None = None, currency: str = "USD") -> list[dict]:
+    return forecast_with_metadata(history, horizon, reference_date, currency)[0]

@@ -21,7 +21,7 @@ from rest_framework import serializers, status
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from .models import Category, Entry, EntryLine, Receipt, Subcategory
+from .models import Category, Entry, EntryLine, Receipt, Subcategory, UserProfile
 
 from .authentication import COOKIE_NAME, TOKEN_LIFETIME_SECONDS, CookieJWTAuthentication, create_access_token
 
@@ -55,16 +55,6 @@ class SupportValidationSerializer(serializers.Serializer):
         return attrs
 
 
-DEFAULT_CATEGORIES = {
-    "electricity": ("Electricity", "#e88955", ["Bill"]),
-    "water": ("Water", "#4c9bd1", ["Bill"]),
-    "food": ("Food", "#69a982", ["Groceries", "Restaurant"]),
-    "transport": ("Transport", "#cf7299", ["Bus", "Car", "Taxi"]),
-    "entertainment": ("Entertainment", "#d79a52", ["Movies", "Games"]),
-    "rent": ("Rent", "#907bc1", ["House", "Apartment"]),
-}
-
-
 class RichNotesSanitizer(HTMLParser):
     allowed_tags = {"p", "br", "strong", "b", "em", "i", "u", "ul", "ol", "li", "span"}
     void_tags = {"br"}
@@ -95,16 +85,6 @@ def sanitize_rich_notes(value):
     sanitizer = RichNotesSanitizer()
     sanitizer.feed(value)
     return "".join(sanitizer.output)
-
-
-def ensure_default_categories(user):
-    if Category.objects.filter(user=user).exists():
-        return
-    for key, (name, color, children) in DEFAULT_CATEGORIES.items():
-        category, _ = Category.objects.get_or_create(user=user, key=key, defaults={"name": name, "color": color, "is_default": True})
-        for child in children:
-            child_key = re.sub(r"[^a-z0-9]+", "-", child.lower()).strip("-")
-            Subcategory.objects.get_or_create(category=category, key=child_key, defaults={"name": child, "is_default": True})
 
 
 def _entry_categories(user):
@@ -426,7 +406,7 @@ def register_account(request):
                 password=values["password"],
                 first_name=values["name"],
             )
-            ensure_default_categories(user)
+            UserProfile.objects.create(user=user)
     except IntegrityError:
         return Response({"errors": {"email": ["An account with this email already exists."]}}, status=status.HTTP_409_CONFLICT)
     response = Response({"authenticated": True, "user": {"name": user.first_name, "email": user.email}}, status=status.HTTP_201_CREATED)
@@ -454,10 +434,12 @@ def login_account(request):
 @authentication_classes([CookieJWTAuthentication])
 @permission_classes([IsAuthenticated])
 def current_session(request):
+    profile, _ = UserProfile.objects.get_or_create(user=request.user)
     return Response({
         "authenticated": True,
         "expiresAt": request.auth["exp"] * 1000,
-        "user": {"name": request.user.first_name, "email": request.user.email, "createdAt": request.user.date_joined.isoformat()},
+        "user": {"name": request.user.first_name, "email": request.user.email, "createdAt": request.user.date_joined.isoformat(),
+                 "baseCurrency": profile.base_currency, "goal": profile.goal, "onboardingCompleted": profile.onboarding_completed},
     })
 
 

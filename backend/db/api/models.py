@@ -65,3 +65,29 @@ class Receipt(models.Model):
     size = models.PositiveIntegerField()
     data = models.BinaryField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+CURRENCY_CODES = ("USD", "AUD", "CAD", "CHF", "CNY", "EUR", "GBP", "JPY", "KRW", "MXN", "NZD", "SEK")
+
+
+class Goal(models.TextChoices):
+    DAILY_SPENDING = "daily_spending", "Daily spending"
+    BILLS_AND_INCOME = "bills_and_income", "Bills and income"
+    SAVE_MONEY = "save_money", "Save money"
+    PREFER_NOT_TO_SAY = "prefer_not_to_say", "Prefer not to say"
+
+
+class Discovery(models.TextChoices):
+    FRIEND_FAMILY = "friend_family", "Friends or family"
+    SOCIAL_MEDIA = "social_media", "Social media"
+    SEARCH_ENGINE = "search_engine", "Search engine"
+    GITHUB_DEV = "github_dev", "GitHub or developer community"
+    OTHER = "other", "Other"
+    PREFER_NOT_TO_SAY = "prefer_not_to_say", "Prefer not to say"
+
+
+class UserProfile(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="seider_profile")
+    base_currency = models.CharField(max_length=3, default="USD", blank=True, choices=[(code, code) for code in CURRENCY_CODES])
+    goal = models.CharField(max_length=32, choices=Goal.choices, default=Goal.PREFER_NOT_TO_SAY)
+    discovery = models.CharField(max_length=32, choices=Discovery.choices, default=Discovery.PREFER_NOT_TO_SAY)
+    onboarding_completed = models.BooleanField(default=False)

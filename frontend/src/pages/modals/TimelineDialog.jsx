@@ -25,7 +25,9 @@ function TimelineDialog({ open, onClose, labelledBy, closeLabel, className = "",
       >
         <i className="pi pi-times" aria-hidden="true" />
       </button>
-      {children}
+      <div className="timeline-dialog-body">
+        {children}
+      </div>
     </dialog>
   );
 }

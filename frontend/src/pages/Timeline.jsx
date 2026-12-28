@@ -24,9 +24,8 @@ function Timeline({ user }) {
       : "en",
   );
   const [currency, setCurrency] = useState(() =>
-    currencyCodes.includes(localStorage.getItem("seider.currency"))
-      ? localStorage.getItem("seider.currency")
-      : "USD",
+    currencyCodes.includes(user.baseCurrency) ? user.baseCurrency :
+      currencyCodes.includes(localStorage.getItem("seider.currency")) ? localStorage.getItem("seider.currency") : "USD",
   );
   const [dark, setDark] = useState(
     () => localStorage.getItem("seider.darkMode") === "true",
@@ -37,6 +36,9 @@ function Timeline({ user }) {
   const setNotice = (message, type = "success") => notify(message, type);
   const [draftLanguage, setDraftLanguage] = useState(language);
   const [draftCurrency, setDraftCurrency] = useState(currency);
+  const [goal, setGoal] = useState(user.goal || "prefer_not_to_say");
+  const [draftGoal, setDraftGoal] = useState(goal);
+  const [settingsSaving, setSettingsSaving] = useState(false);
   const [draftProfileName, setDraftProfileName] = useState(user.name || "");
   const [loggingOut, setLoggingOut] = useState(false);
   const [entries, setEntries] = useState([]);
@@ -58,7 +60,8 @@ function Timeline({ user }) {
     try {
       const response = await apiRequest("/api/entries/");
       if (!response.ok) throw new Error();
-      const data = await response.json(); setEntries(data.entries || []);
+      const data = await response.json();
+      setEntries([...(data.entries || [])].sort((a, b) => a.date.localeCompare(b.date) || Number(a.id) - Number(b.id)));
     } catch { notify(t.timelineLoadError, "error"); }
     finally { setEntriesLoaded(true); }
   };
@@ -94,6 +97,7 @@ function Timeline({ user }) {
   const openSettings = () => {
     setDraftLanguage(language);
     setDraftCurrency(currency);
+    setDraftGoal(goal);
     setDraftProfileName(profileName);
     setModal("settings");
   };
@@ -102,14 +106,34 @@ function Timeline({ user }) {
     setModal("exchange");
   };
 
-  const saveSettings = (event) => {
+  const saveSettings = async (event) => {
     event.preventDefault();
-    setLanguage(draftLanguage);
-    setCurrency(draftCurrency);
-    localStorage.setItem("seider.language", draftLanguage);
-    localStorage.setItem("seider.currency", draftCurrency);
-    setModal(null);
-    setNotice(dictionaries[draftLanguage].timeline.settingsSaved);
+    setSettingsSaving(true);
+    try {
+      const response = await apiRequest("/api/preferences/", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ baseCurrency: draftCurrency, goal: draftGoal }),
+      });
+      if (!response.ok) throw new Error();
+      setLanguage(draftLanguage); setCurrency(draftCurrency); setGoal(draftGoal);
+      localStorage.setItem("seider.language", draftLanguage);
+      localStorage.setItem("seider.currency", draftCurrency);
+      setModal(null);
+      setNotice(dictionaries[draftLanguage].timeline.settingsSaved);
+    } catch { setNotice(t.preferencesError, "error"); }
+    finally { setSettingsSaving(false); }
+  };
+
+  const changePreferredCurrency = async (nextCurrency) => {
+    try {
+      const response = await apiRequest("/api/preferences/", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ baseCurrency: nextCurrency }),
+      });
+      if (!response.ok) throw new Error();
+      setCurrency(nextCurrency);
+      localStorage.setItem("seider.currency", nextCurrency);
+    } catch { setNotice(t.preferencesError, "error"); }
   };
 
   const handleLogout = async () => {
@@ -288,10 +312,7 @@ function Timeline({ user }) {
         onClose={() => setModal(null)}
         language={language}
         preferredCurrency={currency}
-        onPreferredCurrencyChange={(nextCurrency) => {
-          setCurrency(nextCurrency);
-          localStorage.setItem("seider.currency", nextCurrency);
-        }}
+        onPreferredCurrencyChange={changePreferredCurrency}
         t={t}
       />}
       {modal === "settings" && <SettingsModal
@@ -307,6 +328,9 @@ function Timeline({ user }) {
         currency={draftCurrency}
         onLanguageChange={setDraftLanguage}
         onCurrencyChange={setDraftCurrency}
+        goal={draftGoal}
+        onGoalChange={setDraftGoal}
+        saving={settingsSaving}
         onSubmit={saveSettings}
       />}
       {modal === "entry" && <EntryModal

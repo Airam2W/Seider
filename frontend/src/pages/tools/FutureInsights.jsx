@@ -64,11 +64,12 @@ export default function FutureInsights({ onClose, t, language, currency, amounts
       : state === "loading" ? <p className="future-state" role="status"><i className="pi pi-spin pi-spinner" /> {t.futureLoading}</p>
       : state === "error" ? <div className="future-state" role="alert"><p>{t.futureError}</p><button type="button" onClick={generate}>{t.searchRetry}</button></div>
       : state === "insufficient" ? <div className="future-state"><i className="pi pi-chart-line" /><h3>{t.futureNeedTitle}</h3>
-          <p>{t.futureNeed.replace("{entries}", String(result.historyCount)).replace("{days}", String(result.historyDays))}</p>
+          <p>{t.futureNeed.replace("{entries}", String(result.historyCount)).replace("{days}", String(result.historyDays)).replace("{minimumEntries}", String(result.minimumEntries)).replace("{minimumDays}", String(result.minimumDays))}</p>
         </div>
       : result && <>
         <p className="future-note"><i className="pi pi-info-circle" aria-hidden="true" /> {t.futureDisclaimer}</p>
-        <p className="future-method">{t.futureMethod}: {result.method === "random_forest" ? t.futureForest : t.futureFrequency} · {t.futureSamples.replace("{count}", String(result.historyCount))}</p>
+        <p className="future-method">{t.futureMethod}: {result.method === "nearest" ? t.futureNearest : result.method === "random_forest" ? t.futureForest : t.futureFrequency} · {t.futureSamples.replace("{count}", String(result.historyCount))}</p>
+        {result.method === "nearest" && <p className="future-note">{t.futureNearestNote}</p>}
         {result.skipped > 0 && <p className="future-note">{t.futureSkipped.replace("{count}", String(result.skipped))}</p>}
         {!entries.length ? <p className="future-state">{t.futureNoForecast}</p> : <>
           <div className="future-metrics">
@@ -97,7 +98,7 @@ export default function FutureInsights({ onClose, t, language, currency, amounts
               {entry.grupos.map((group) => <div className="future-group" key={group.categoria}>
                 <h4>{categoryName(group.categoria)}</h4>
                 {group.lineas.map((line, index) => <div className="future-line" key={index}>
-                  <span>{subcategoryName(line.subcategoria)} <small>· {t.futureScore} {new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 0 }).format(line.confidence)}</small></span>
+                  <span>{subcategoryName(line.subcategoria)} {result.method !== "nearest" && <small>· {t.futureScore} {new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 0 }).format(line.confidence)}</small>}</span>
                   <span>{t.futureIncome}: {money(line.income)} · {t.futureExpense}: {money(line.expense)}</span>
                 </div>)}
               </div>)}
