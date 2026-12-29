@@ -138,7 +138,7 @@ function Home() {
     setIsSendingSupport(true);
     try {
       const response = await fetch(
-        `${import.meta.env.VITE_API_URL || "http://localhost:8000"}/api/support/`,
+        `${import.meta.env.VITE_BACKEND_URL || "http://localhost:8000"}/api/support/`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
