@@ -1740,3 +1740,10 @@
         font-size: 13px;
     }
 }
+
+.report-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 12px 0; }
+.report-actions button { border: 1px solid var(--tl-line, #cddce7); border-radius: 9px; padding: 9px 13px; background: var(--tl-blue-soft, #eaf6ff); color: var(--tl-ink, #23445b); cursor: pointer; min-height: 40px; }
+.report-actions button:disabled { opacity: .55; cursor: not-allowed; }
+.report-field, .report-actions label { display: grid; gap: 6px; flex: 1; }
+.report-field select, .report-actions input { padding: 9px; border: 1px solid var(--tl-line, #cddce7); border-radius: 8px; color: inherit; background: transparent; }
+@media (max-width: 600px) { .report-actions button { flex: 1; } }

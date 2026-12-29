@@ -26,13 +26,13 @@ def load_history(user_id: int, reference_date: date, include_today: bool = False
     # Limit the sample before joining lines so a large entry cannot displace other dates.
     statement = text("""
         WITH recent AS (
-            SELECT id, entry_date, total, currency, rates
+            SELECT id, entry_date, total, currency, rates, notes
             FROM api_entry
             WHERE user_id = :user_id AND entry_date >= :start AND entry_date < :end
             ORDER BY entry_date DESC, id DESC
             LIMIT 2000
         )
-        SELECT e.id, e.entry_date, e.total, e.currency, e.rates,
+        SELECT e.id, e.entry_date, e.total, e.currency, e.rates, e.notes,
                c.name AS category, s.name AS subcategory, l.income, l.expense
         FROM recent e
         JOIN api_entryline l ON l.entry_id = e.id
@@ -51,6 +51,7 @@ def load_history(user_id: int, reference_date: date, include_today: bool = False
                 raise RuntimeError("History exceeds the supported line limit.")
             entry = entries.setdefault(row["id"], {
                 "fecha": row["entry_date"], "total_final": row["total"], "moneda": row["currency"],
+                "notas": row["notes"] or "",
                 "tipos_cambio": row["rates"] or {}, "grupos": {},
             })
             if not row["subcategory"]:

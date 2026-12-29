@@ -20,6 +20,7 @@ from api.search import search_entries
 from api.comparison import compare_periods
 from api.spending import spending_insights
 from api.future import future_insights
+from api.reports import send_support, report_output
 from api.onboarding import complete_onboarding, update_preferences
 from api.views import (
     csrf_token,
@@ -38,6 +39,8 @@ from api.views import (
 )
 
 urlpatterns = [
+    path('api/support/', send_support),
+    path('api/reports/', report_output),
     path('admin/', admin.site.urls),
     path('api/validate/auth/', validate_auth_input, name='validate-auth-input'),
     path('api/validate/support/', validate_support_input, name='validate-support-input'),

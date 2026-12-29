@@ -117,7 +117,7 @@ function Home() {
     event.preventDefault();
     const form = event.currentTarget;
     const payload = Object.fromEntries(new FormData(form).entries());
-    payload.subject = "Message from Seider Support";
+    payload.language = language;
     payload.message = payload.message.trim();
     setSupportError("");
     if (payload.message.length < 20) {
@@ -138,7 +138,7 @@ function Home() {
     setIsSendingSupport(true);
     try {
       const response = await fetch(
-        `${import.meta.env.VITE_API_URL || "http://localhost:8000"}/api/validate/support/`,
+        `${import.meta.env.VITE_API_URL || "http://localhost:8000"}/api/support/`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },

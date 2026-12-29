@@ -1,6 +1,7 @@
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
+from html.parser import HTMLParser
 from statistics import median
 
 import numpy as np
@@ -138,6 +139,34 @@ def rounded(value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+class NoteText(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag in ("p", "li"):
+            self.parts.append(" ")
+
+
+def historical_notes(history: list[dict], reference: date):
+    notes = []
+    for entry in history:
+        if entry["fecha"] > reference or not entry.get("notas"):
+            continue
+        parser = NoteText()
+        parser.feed(entry["notas"])
+        text = "".join(parser.parts).strip()[:1000]
+        keys = {(group["categoria"], line["subcategoria"])
+                for group in entry.get("grupos", []) for line in group["lineas"]}
+        if text and keys:
+            notes.append((keys, entry["fecha"], text))
+    return notes
+
+
 def nearest_forecast(series: dict[Key, dict[date, Amounts]], target: date) -> dict[date, list[tuple[Key, Decimal, Decimal, float]]]:
     # Select the closest observed day by calendar similarity, then use each
     # selected line's historical median. This is a fallback, not a probability.
@@ -187,6 +216,7 @@ def forecast_with_metadata(history: list[dict], horizon: str, reference_date: da
         forecast = nearest_forecast(series, dates[0])
         method = "nearest"
 
+    notes = historical_notes(history, reference)
     result = []
     for day, lines in sorted(forecast.items()):
         groups: dict[str, list[dict]] = defaultdict(list)
@@ -206,7 +236,11 @@ def forecast_with_metadata(history: list[dict], horizon: str, reference_date: da
             groups[category].append({"subcategoria": subcategory, "income": income, "expense": expense,
                                      "confidence": round(confidence, 3)})
         if groups:
-            result.append({"fecha": day, "notas": "", "total_final": rounded(total),
+            keys = {(name, line["subcategoria"]) for name, items in groups.items() for line in items}
+            matches = [(len(keys & source_keys), source_day, text)
+                       for source_keys, source_day, text in notes if keys & source_keys]
+            note = max(matches, key=lambda item: (item[0], item[1]))[2] if matches else ""
+            result.append({"fecha": day, "notas": note, "total_final": rounded(total),
                            "grupos": [{"categoria": name, "lineas": items} for name, items in groups.items()],
                            "is_predicted": True})
     return result, {"count": count, "days": days, "skipped": skipped, "method": method}

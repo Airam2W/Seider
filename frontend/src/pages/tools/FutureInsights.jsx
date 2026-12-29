@@ -47,6 +47,11 @@ export default function FutureInsights({ onClose, t, language, currency, amounts
   const max = Math.max(1, ...totals.flatMap((item) => [item.income, item.expense]));
   const categoryName = (name) => t.categoryNames?.[name.toLowerCase()] || name;
   const subcategoryName = (name) => t.subcategoryNames?.[name.toLowerCase()] || name;
+  let runningBalance = Number(result?.forecastBaseBalance ?? result?.currentBalance ?? 0);
+  const projectedEntries = [...entries].sort((a, b) => a.fecha.localeCompare(b.fecha)).map((entry) => {
+    runningBalance += Number(entry.total_final);
+    return { ...entry, projectedBalance: runningBalance };
+  });
 
   return <TimelineDialog open onClose={onClose} labelledBy="future-insights-title" closeLabel={t.dismiss} className="future-dialog">
     <span className="timeline-eyebrow">{t.toolsTitle}</span>
@@ -92,17 +97,28 @@ export default function FutureInsights({ onClose, t, language, currency, amounts
               </div>
             </div>
           </section>
-          <section className="future-panel"><h3>{t.futureDetails}</h3>
-            {entries.map((entry) => <details className="future-entry" key={entry.fecha}>
-              <summary><span><i className="pi pi-sparkles" /> {dayLabel(entry.fecha)}</span><strong>{money(entry.total_final)}</strong></summary>
+          <section className="future-panel future-entry-list"><h3>{t.futureDetails}</h3>
+            <p className="future-method">{t.futureStartingBalance}: <strong>{money(result.currentBalance || 0)}</strong></p>
+            {request.horizon === "today" && <p className="future-note">{t.futureTodayBalanceNote}</p>}
+            {result.balanceMissing > 0 && <p className="future-note">{t.futureIncompleteBalance}</p>}
+            {projectedEntries.map((entry) => <article className="future-entry-card" key={entry.fecha}>
+              <header className="future-entry-header"><div><span className="future-badge"><i className="pi pi-sparkles" /> {t.futurePredicted}</span><h4>{dayLabel(entry.fecha)}</h4></div></header>
               {entry.grupos.map((group) => <div className="future-group" key={group.categoria}>
                 <h4>{categoryName(group.categoria)}</h4>
                 {group.lineas.map((line, index) => <div className="future-line" key={index}>
                   <span>{subcategoryName(line.subcategoria)} {result.method !== "nearest" && <small>· {t.futureScore} {new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 0 }).format(line.confidence)}</small>}</span>
-                  <span>{t.futureIncome}: {money(line.income)} · {t.futureExpense}: {money(line.expense)}</span>
+                  <span className="future-line-amount">
+                    {Number(line.income) > 0 && <span>{t.futureIncome}: +{money(line.income)}</span>}
+                    {Number(line.expense) > 0 && <span>{t.futureExpense}: −{money(line.expense)}</span>}
+                  </span>
                 </div>)}
               </div>)}
-            </details>)}
+              <div className="future-entry-notes"><strong>{t.futureNotes}</strong><p>{entry.notas || t.futureNoNotes}</p></div>
+              <footer className="future-entry-totals">
+                <div><span>{t.futureEntryTotal}</span><strong>{money(entry.total_final)}</strong></div>
+                <div><span>{t.futureProjectedBalance}</span><strong>{money(entry.projectedBalance)}</strong></div>
+              </footer>
+            </article>)}
           </section>
         </>}
       </>}

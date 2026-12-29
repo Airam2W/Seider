@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import TimelineDialog from "./TimelineDialog";
 import { goals, goalLabel } from "../Onboarding";
 import { supportedCurrencies } from "./currencies";
@@ -31,10 +31,13 @@ function SettingsModal({
   onCurrencyChange,
   goal,
   onGoalChange,
+  onSaveGoal,
   saving,
   onSubmit,
 }) {
   const [categories, setCategories] = useState([]);
+  const pendingNames = useRef({});
+  const [namesChanged, setNamesChanged] = useState(false);
   const [newCategory, setNewCategory] = useState("");
   const [firstSubcategory, setFirstSubcategory] = useState("");
   const [newSubs, setNewSubs] = useState({});
@@ -56,7 +59,13 @@ function SettingsModal({
     const response = await apiRequest("/api/categories/");
     if (!response.ok) throw new Error();
     const data = await response.json();
-    setCategories(data.categories || []);
+    setCategories((data.categories || []).map((category) => ({
+      ...category,
+      name: pendingNames.current[`category-${category.id}`]?.name ?? category.name,
+      subcategories: category.subcategories.map((sub) => ({
+        ...sub, name: pendingNames.current[`subcategory-${sub.id}`]?.name ?? sub.name,
+      })),
+    })));
   };
   useEffect(() => {
     if (!open) return;
@@ -65,13 +74,18 @@ function SettingsModal({
     loadCategories().catch(() => setError(t.categoryLoadError));
   }, [open, t.categoryLoadError]);
 
-  const changeCategory = (categoryId, changes) =>
+  const changeCategory = (categoryId, changes) => {
+    pendingNames.current[`category-${categoryId}`] = { targetType: "category", categoryId, ...changes };
+    setNamesChanged(true);
     setCategories((old) =>
       old.map((item) =>
         String(item.id) === String(categoryId) ? { ...item, ...changes } : item,
       ),
     );
-  const changeSubcategory = (categoryId, subId, changes) =>
+  };
+  const changeSubcategory = (categoryId, subId, changes) => {
+    pendingNames.current[`subcategory-${subId}`] = { targetType: "subcategory", categoryId, subcategoryId: subId, ...changes };
+    setNamesChanged(true);
     setCategories((old) =>
       old.map((item) =>
         String(item.id) === String(categoryId)
@@ -84,6 +98,33 @@ function SettingsModal({
           : item,
       ),
     );
+  };
+
+  const saveCategoryChanges = async () => {
+    const changes = Object.entries(pendingNames.current);
+    if (changes.some(([, item]) => item.name.trim().length < 2)) {
+      setError(t.categoryNameRequired);
+      return;
+    }
+    setBusy("save-categories");
+    try {
+      for (const [key, item] of changes) {
+        const response = await apiRequest("/api/categories/", {
+          method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(item),
+        });
+        if (!response.ok) throw new Error();
+        delete pendingNames.current[key];
+      }
+      await loadCategories();
+      setNotice(t.categoryChangesSaved);
+    } catch {
+      setError(t.categoryActionError);
+    } finally {
+      setNamesChanged(Object.keys(pendingNames.current).length > 0);
+      setBusy("");
+    }
+  };
   const addCategory = async (event) => {
     event.preventDefault();
     setError("");
@@ -160,59 +201,6 @@ function SettingsModal({
       setBusy("");
     }
   };
-  const saveCategory = async (category) => {
-    if (category.name.trim().length < 2) {
-      setError(t.categoryNameRequired);
-      return;
-    }
-    setBusy(`category-${category.id}`);
-    setError("");
-    try {
-      const response = await apiRequest("/api/categories/", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          targetType: "category",
-          categoryId: category.id,
-          name: category.name,
-        }),
-      });
-      if (!response.ok) throw new Error();
-      await loadCategories();
-      setNotice(t.categoryRenamed);
-    } catch {
-      setError(t.categoryActionError);
-    } finally {
-      setBusy("");
-    }
-  };
-  const saveSubcategory = async (categoryId, subcategory) => {
-    if (subcategory.name.trim().length < 2) {
-      setError(t.subcategoryNameRequired);
-      return;
-    }
-    setBusy(`subcategory-${subcategory.id}`);
-    setError("");
-    try {
-      const response = await apiRequest("/api/categories/", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          targetType: "subcategory",
-          categoryId,
-          subcategoryId: subcategory.id,
-          name: subcategory.name,
-        }),
-      });
-      if (!response.ok) throw new Error();
-      await loadCategories();
-      setNotice(t.subcategoryRenamed);
-    } catch {
-      setError(t.categoryActionError);
-    } finally {
-      setBusy("");
-    }
-  };
   const removeCategoryItem = async (
     categoryId,
     targetType,
@@ -228,6 +216,14 @@ function SettingsModal({
         body: JSON.stringify({ targetType, categoryId, subcategoryId }),
       });
       if (!response.ok) throw new Error();
+      if (targetType === "category") {
+        for (const [pendingKey, item] of Object.entries(pendingNames.current)) {
+          if (String(item.categoryId) === String(categoryId)) delete pendingNames.current[pendingKey];
+        }
+      } else {
+        delete pendingNames.current[`subcategory-${subcategoryId}`];
+      }
+      setNamesChanged(Object.keys(pendingNames.current).length > 0);
       await loadCategories();
       setConfirmTarget("");
       setNotice(
@@ -337,6 +333,10 @@ function SettingsModal({
             </select>
           </label>
           <p>{t.settingsGoalNote}</p>
+          <button type="button" className="timeline-primary-button" disabled={busy === "goal"} onClick={async () => {
+            setBusy("goal");
+            try { await onSaveGoal(); } finally { setBusy(""); }
+          }}><i className={`pi ${busy === "goal" ? "pi-spin pi-spinner" : "pi-check"}`} /> {t.saveOnboarding}</button>
         </section>
         <section
           className="settings-section-card category-settings"
@@ -381,13 +381,6 @@ function SettingsModal({
                       maxLength={80}
                     />
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => saveCategory(category)}
-                    disabled={busy === `category-${category.id}`}
-                  >
-                    <i className="pi pi-pencil" /> {t.rename}
-                  </button>
                   <button
                     type="button"
                     className="settings-danger-icon"
@@ -436,16 +429,6 @@ function SettingsModal({
                           maxLength={80}
                         />
                       </label>
-                      <button
-                        type="button"
-                        aria-label={`${t.rename}: ${subcategory.name}`}
-                        onClick={() =>
-                          saveSubcategory(category.id, subcategory)
-                        }
-                      >
-                        <i className="pi pi-pencil" />
-                        <span className="sr-only">{t.rename}</span>
-                      </button>
                       <button
                         type="button"
                         className="settings-danger-icon"
@@ -518,6 +501,9 @@ function SettingsModal({
               </section>
             ))}
           </div>
+          <button type="button" className="timeline-primary-button" disabled={!namesChanged || busy === "save-categories"} onClick={saveCategoryChanges}>
+            <i className={`pi ${busy === "save-categories" ? "pi-spin pi-spinner" : "pi-check"}`} /> {t.saveCategories}
+          </button>
         </section>
         <section
           className="settings-section-card"

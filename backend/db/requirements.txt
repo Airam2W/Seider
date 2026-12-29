@@ -6,3 +6,5 @@ psycopg[binary]
 python-dotenv
 gunicorn
 whitenoise
+Flask
+reportlab

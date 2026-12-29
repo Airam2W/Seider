@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "../../api";
+import ReportActions from "../modals/ReportActions";
 import TimelineDialog from "../modals/TimelineDialog";
 import "./SpendingInsights.css";
 
@@ -72,6 +73,7 @@ export default function SpendingInsights({ onClose, t, language, currency, amoun
     {loading ? <div className="spending-state" role="status"><i className="pi pi-spin pi-spinner" /> {t.spendingLoading}</div>
       : error ? <div className="spending-state" role="alert"><p>{t.spendingError}</p><button type="button" onClick={() => setRetry((value) => value + 1)}>{t.searchRetry}</button></div>
       : data && <>
+        <ReportActions t={t} disabled={!amountsVisible} report={{ title: t.spendingTool, language, subtitle: data.start + " – " + data.end + " · " + t[`spendingRange_${range}`], sections: [{ heading: currency, rows: [t.compare_expense + ": " + money(data.expense), t.spendingIncome + ": " + money(data.income), t.spendingNet + ": " + money(data.net)] }, { heading: t.spendingBreakdown, rows: data.categories.map(item => categoryName(item) + ": " + money(item.expense)) }, { heading: t.spendingTrend, rows: series.map(item => dateLabel(item.date) + ": " + money(item.value)) }] }} />
         <p className="spending-dates"><i className="pi pi-calendar" aria-hidden="true" /> {dateLabel(data.start)} – {dateLabel(data.end)}</p>
         {(data.unconverted > 0 || data.previousUnconverted > 0) && <p className="spending-note">{t.spendingMissing.replace("{count}", String(data.unconverted + data.previousUnconverted))}</p>}
         {!amountsVisible ? <p className="spending-note">{t.comparePrivate}</p> : <>

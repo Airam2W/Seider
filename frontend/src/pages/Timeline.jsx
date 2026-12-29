@@ -5,6 +5,7 @@ import ja from "../locales/ja.json";
 import ko from "../locales/ko.json";
 import { apiRequest } from "../api";
 import { useNotifications, queueNotification } from "../components/Notifications";
+import TimelineReport from "./modals/TimelineReport";
 import ExchangeModal from "./modals/ExchangeModal";
 import EntryModal from "./modals/EntryModal";
 import SettingsModal from "./modals/SettingsModal";
@@ -112,16 +113,29 @@ function Timeline({ user }) {
     try {
       const response = await apiRequest("/api/preferences/", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseCurrency: draftCurrency, goal: draftGoal }),
+        body: JSON.stringify({ baseCurrency: draftCurrency }),
       });
       if (!response.ok) throw new Error();
-      setLanguage(draftLanguage); setCurrency(draftCurrency); setGoal(draftGoal);
+      setLanguage(draftLanguage); setCurrency(draftCurrency);
       localStorage.setItem("seider.language", draftLanguage);
       localStorage.setItem("seider.currency", draftCurrency);
       setModal(null);
       setNotice(dictionaries[draftLanguage].timeline.settingsSaved);
     } catch { setNotice(t.preferencesError, "error"); }
     finally { setSettingsSaving(false); }
+  };
+
+  const saveGoal = async () => {
+    try {
+      const response = await apiRequest("/api/preferences/", {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ goal: draftGoal }),
+      });
+      if (!response.ok) throw new Error();
+      setGoal(draftGoal);
+      setNotice(t.onboardSaved);
+      return true;
+    } catch { setNotice(t.preferencesError, "error"); return false; }
   };
 
   const changePreferredCurrency = async (nextCurrency) => {
@@ -185,6 +199,7 @@ function Timeline({ user }) {
           <span>Seider</span>
         </a>
         <div className="toolbar-actions">
+          <button className="tool-button" onClick={() => setModal("report")} aria-label={t.reportTimeline}><i className="pi pi-file-pdf" /> <span>{t.reportTimeline}</span></button>
           <div className="smart-menu-wrap header-smart-wrap">
             <button className={`tool-button smart-toggle ${smartOpen ? "is-open" : ""}`} aria-expanded={smartOpen} aria-label={t.smartTools} onClick={() => setSmartOpen((value) => !value)}><i className="pi pi-sparkles" /><span>{t.smartTools}</span><i className="pi pi-angle-down caret" /></button>
             {smartOpen && <div className="smart-dropdown header-smart-dropdown" role="menu">{tools.map(([key, icon]) => <button role="menuitem" key={key} onClick={() => { setSmartOpen(false); setModal(key); }}><i className={icon} /><span>{t[key]}</span>{}</button>)}</div>}
@@ -307,6 +322,7 @@ function Timeline({ user }) {
         </button>
       </div>
 
+      {modal === "report" && <TimelineReport entries={entries} t={t} language={language} currency={currency} amountsVisible={amountsVisible} onClose={() => setModal(null)} />}
       {modal === "exchange" && <ExchangeModal
         open
         onClose={() => setModal(null)}
@@ -330,6 +346,7 @@ function Timeline({ user }) {
         onCurrencyChange={setDraftCurrency}
         goal={draftGoal}
         onGoalChange={setDraftGoal}
+        onSaveGoal={saveGoal}
         saving={settingsSaving}
         onSubmit={saveSettings}
       />}
