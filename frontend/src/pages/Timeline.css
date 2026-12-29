@@ -1067,6 +1067,12 @@
     background: #357fa9
 }
 
+@media(max-width:680px) {
+    .entry-start .timeline-node {
+        left: -33px;
+    }
+}
+
 .entry-start .timeline-entry-card h2 {
     font-size: 16px
 }

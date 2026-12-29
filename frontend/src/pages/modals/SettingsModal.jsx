@@ -1,19 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import TimelineDialog from "./TimelineDialog";
-import { goals, goalLabel } from "../Onboarding";
+import LanguagePicker from "../../components/LanguagePicker";
+import LoadingSkeleton from "../../components/LoadingSkeleton";
+import { goals, goalLabel } from "../goalOptions";
 import { supportedCurrencies } from "./currencies";
 import { apiRequest } from "../../api";
 import {
   useNotifications,
   queueNotification,
 } from "../../components/Notifications";
-
-const languageNames = {
-  en: "English",
-  es: "Español",
-  ja: "日本語",
-  ko: "한국어",
-};
 
 function SettingsModal({
   open,
@@ -36,6 +31,7 @@ function SettingsModal({
   onSubmit,
 }) {
   const [categories, setCategories] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
   const pendingNames = useRef({});
   const [namesChanged, setNamesChanged] = useState(false);
   const [newCategory, setNewCategory] = useState("");
@@ -71,7 +67,7 @@ function SettingsModal({
     if (!open) return;
     setError("");
     setNotice("");
-    loadCategories().catch(() => setError(t.categoryLoadError));
+    loadCategories().catch(() => setError(t.categoryLoadError)).finally(() => setCategoriesLoading(false));
   }, [open, t.categoryLoadError]);
 
   const changeCategory = (categoryId, changes) => {
@@ -365,6 +361,7 @@ function SettingsModal({
               <i className="pi pi-plus" /> {t.addCategory}
             </button>
           </div>
+          {categoriesLoading && <LoadingSkeleton label={t.categoryLoading || t.sessionChecking || t.categoriesSection} rows={2} />}
           <div className="settings-category-list">
             {categories.map((category) => (
               <section className="settings-category-card" key={category.id}>
@@ -510,28 +507,18 @@ function SettingsModal({
           aria-labelledby="settings-preferencesSection"
         >
           <h3 id="settings-preferencesSection">{t.preferencesSection}</h3>
-          <label>
-            {t.language}
-            <select
-              value={language}
-              onChange={(event) => onLanguageChange(event.target.value)}
-            >
-              {Object.entries(languageNames).map(([code, nameValue]) => (
-                <option key={code} value={code}>
-                  {nameValue}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="settings-language-field"><span>{t.language}</span>
+            <LanguagePicker value={language} onChange={onLanguageChange} label={t.language} />
+          </div>
           <label>
             {t.baseCurrency}
             <select
               value={currency}
               onChange={(event) => onCurrencyChange(event.target.value)}
             >
-              {supportedCurrencies.map(({ code, flag }) => (
+              {supportedCurrencies.map(({ code }) => (
                 <option key={code} value={code}>
-                  {flag} {code}
+                  {code}
                 </option>
               ))}
             </select>

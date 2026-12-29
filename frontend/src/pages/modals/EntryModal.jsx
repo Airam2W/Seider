@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import LoadingSkeleton from "../../components/LoadingSkeleton";
 import TimelineDialog from "./TimelineDialog";
 import { currencyCodes } from "./currencies";
 import { apiRequest, API_URL } from "../../api";
@@ -22,6 +23,7 @@ const groupedLines = (lines, currency) => {
 
 function EntryModal({ open, onClose, t, currency = "USD", language = "en", onSaved, initialEntry = null }) {
   const [categories, setCategories] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [entryDate, setEntryDate] = useState(today());
   const [groups, setGroups] = useState(() => [{ categoryId: "", lines: [newLine(currency)] }]);
   const [notes, setNotes] = useState("");
@@ -37,6 +39,7 @@ function EntryModal({ open, onClose, t, currency = "USD", language = "en", onSav
 
   useEffect(() => {
     if (!open) return;
+    setCategoriesLoading(true);
     setError(""); setNewName(""); setNewFirstSubcategory(""); setRemovedReceiptIds([]);
     apiRequest("/api/entries/").then(async (response) => {
       if (!response.ok) throw new Error();
@@ -54,8 +57,14 @@ function EntryModal({ open, onClose, t, currency = "USD", language = "en", onSav
         setGroups([{ categoryId: first ? String(first.id) : "", lines: [newLine(currency, String(first?.subcategories?.[0]?.id || ""))] }]);
         if (editorRef.current) editorRef.current.innerHTML = "";
       }
-    }).catch(() => setError(t.entryLoadError));
+    }).catch(() => setError(t.entryLoadError)).finally(() => setCategoriesLoading(false));
   }, [open, currency, initialEntry, t.entryLoadError]);
+
+  useEffect(() => {
+    if (!categoriesLoading && editorRef.current) {
+      editorRef.current.innerHTML = sanitizeRichText(initialEntry?.notes || "");
+    }
+  }, [categoriesLoading, initialEntry]);
 
   const categoryById = useMemo(() => new Map(categories.map((item) => [String(item.id), item])), [categories]);
   const total = groups.reduce((sum, group) => sum + group.lines.reduce((subtotal, line) => subtotal + amount(line.income) - amount(line.expense), 0), 0);
@@ -128,7 +137,7 @@ function EntryModal({ open, onClose, t, currency = "USD", language = "en", onSav
 
   return <TimelineDialog open={open} onClose={onClose} labelledBy="entry-modal-title" closeLabel={t.dismiss} className="entry-dialog">
     <span className="timeline-eyebrow">{t.timelineLabel}</span><h2 id="entry-modal-title">{initialEntry ? t.entryEditTitle : t.entryTitle}</h2><p className="dialog-description">{t.entryIntro}</p>
-    <form className="entry-form" onSubmit={save}>
+    {categoriesLoading ? <LoadingSkeleton label={t.categoryLoading} /> : <form className="entry-form" onSubmit={save}>
       <label className="entry-date-field">{t.entryDate}<input type="date" value={entryDate} max={today()} onChange={(event) => setEntryDate(event.target.value)} required /></label>
       <div className="entry-groups">{groups.map((group, groupIndex) => {
         const category = categoryById.get(String(group.categoryId));
@@ -161,7 +170,7 @@ function EntryModal({ open, onClose, t, currency = "USD", language = "en", onSav
       <div className="entry-total"><span>{t.entryTotal}</span><strong>{new Intl.NumberFormat(language, { style: "currency", currency, maximumFractionDigits: 2 }).format(total)}</strong></div>
       {error && <p className="entry-error" role="alert">{error}</p>}
       <div className="entry-actions"><button className="entry-save" type="submit" disabled={busy}><i className={`pi ${busy ? "pi-spin pi-spinner" : "pi-check"}`} /> {busy ? t.entrySaving : initialEntry ? t.entryUpdate : t.entrySave}</button><button className="entry-cancel" type="button" onClick={onClose}>{t.close}</button></div>
-    </form>
+    </form>}
   </TimelineDialog>;
 }
 

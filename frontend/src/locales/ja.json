@@ -55,7 +55,7 @@
   "messagePlaceholder": "内容を入力してください…",
   "messageHint": "20文字以上で入力してください。金融情報などの機密情報は記載しないでください。",
   "sendMessage": "メッセージを送信",
-  "supportFootnote": "件名：Seiderサポートへのメッセージ。メール送信機能は後日追加予定です。",
+  "supportFootnote": "件名：Seider サポートへのメッセージ",
   "footerTagline": "お金の流れを、もっとわかりやすく。",
   "contact": "お問い合わせ",
   "createYourAccount": "利用を開始",
@@ -75,7 +75,7 @@
   "authPrivacy": "お客様の情報は大切に取り扱います。",
   "backendUnavailable": "サーバーに接続できませんでした。しばらくしてからもう一度お試しください。",
   "authNotice": "フォームの入力内容を確認しました。アカウント機能は今後追加します。",
-  "supportNotice": "メッセージの入力内容を確認しました。送信機能は今後追加します。",
+  "supportNotice": "Seider サポートに送信しました。お問い合わせありがとうございます。",
   "validation": {
     "required": "この項目は必須です。",
     "email": "有効なメールアドレスを入力してください。",
@@ -426,14 +426,16 @@
     "reportTimeline": "タイムラインレポート",
     "reportDownload": "PDF を保存",
     "reportEmail": "PDF をメール送信",
-    "reportSent": "アカウントのメールに送信しました。",
-    "reportError": "レポートを処理できませんでした。",
+    "reportSent": "PDF レポートを登録メールに送信しました。",
+    "reportError": "レポートを処理できませんでした。もう一度お試しください。",
     "reportAll": "すべての記録",
     "reportRange": "期間指定",
     "reportScope": "対象期間",
     "reportFrom": "開始日",
     "reportTo": "終了日",
-    "reportDates": "有効な期間を選択してください。"
+    "reportDates": "有効な期間を選択してください。",
+    "timelineLoading": "タイムラインを読み込み中…",
+    "categoryLoading": "カテゴリを読み込み中…"
   },
   "sessionChecking": "安全なセッションを確認しています…",
   "sessionUnavailable": "タイムラインを一時的に利用できません",
@@ -482,5 +484,11 @@
   "onboardDiscovery_search_engine": "検索エンジン",
   "onboardDiscovery_github_dev": "GitHub・開発者コミュニティ",
   "onboardDiscovery_other": "その他",
-  "onboardDiscovery_prefer_not_to_say": "回答しない"
+  "onboardDiscovery_prefer_not_to_say": "回答しない",
+  "copySupport": "メールをコピー",
+  "supportCopied": "サポートメールをコピーしました。",
+  "supportCopyError": "コピーできませんでした。メールを選択してコピーしてください。",
+  "supportDeliveryError": "現在メッセージを送信できません。もう一度お試しください。",
+  "themeDark": "ダークモードに切り替え",
+  "themeLight": "ライトモードに切り替え"
 }

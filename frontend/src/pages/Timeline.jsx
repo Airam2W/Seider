@@ -1,10 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import en from "../locales/en.json";
 import es from "../locales/es.json";
 import ja from "../locales/ja.json";
 import ko from "../locales/ko.json";
 import { apiRequest } from "../api";
 import { useNotifications, queueNotification } from "../components/Notifications";
+import { ThemeToggle } from "../components/Theme";
+import { useTheme } from "../components/ThemeContext";
+import ScrollControls from "../components/ScrollControls";
+import LoadingSkeleton from "../components/LoadingSkeleton";
 import TimelineReport from "./modals/TimelineReport";
 import ExchangeModal from "./modals/ExchangeModal";
 import EntryModal from "./modals/EntryModal";
@@ -28,10 +32,9 @@ function Timeline({ user }) {
     currencyCodes.includes(user.baseCurrency) ? user.baseCurrency :
       currencyCodes.includes(localStorage.getItem("seider.currency")) ? localStorage.getItem("seider.currency") : "USD",
   );
-  const [dark, setDark] = useState(
-    () => localStorage.getItem("seider.darkMode") === "true",
-  );
+  const { dark } = useTheme();
   const [smartOpen, setSmartOpen] = useState(false);
+  const smartMenuRef = useRef(null);
   const [modal, setModal] = useState(null);
   const notify = useNotifications();
   const setNotice = (message, type = "success") => notify(message, type);
@@ -52,6 +55,25 @@ function Timeline({ user }) {
   const userName = profileName || user.email?.split("@")[0] || "";
 
   useEffect(() => {
+    if (!smartOpen) return undefined;
+    const onPointerDown = (event) => {
+      if (!smartMenuRef.current?.contains(event.target)) setSmartOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setSmartOpen(false);
+        smartMenuRef.current?.querySelector("button")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [smartOpen]);
+
+  useEffect(() => {
     document.documentElement.lang = language;
     document.title = `Seider — ${t.timelineLabel}`;
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -69,25 +91,51 @@ function Timeline({ user }) {
   useEffect(() => { loadEntries(); }, []);
   useEffect(() => {
     if (!entriesLoaded) return undefined;
-    const scrollKey = `seider.timeline.intro-scroll.${user.email || "user"}`;
-    if (sessionStorage.getItem(scrollKey) === "done") return undefined;
-    sessionStorage.setItem(scrollKey, "done");
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
-    const timer = window.setTimeout(() => {
-      const start = window.scrollY;
-      const destination = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      const began = performance.now();
-      const duration = 1350;
+    const previousRestoration = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    let frame = 0;
+    let timer = 0;
+    let cancelled = false;
+    const cancel = () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      window.cancelAnimationFrame(frame);
+    };
+    const scrollTo = (top) => window.scrollTo({ top, behavior: "instant" });
+    const bottom = () => Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    scrollTo(0);
+    timer = window.setTimeout(() => {
+      if (cancelled) return;
+      const destination = bottom();
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        scrollTo(destination);
+        return;
+      }
+      let began;
+      const duration = Math.min(1000, Math.max(600, destination * 0.45));
       const animate = (now) => {
+        if (cancelled) return;
+        if (began === undefined) began = now;
         const progress = Math.min(1, (now - began) / duration);
-        const eased = 1 - (1 - progress) ** 3;
-        window.scrollTo(0, start + (destination - start) * eased);
-        if (progress < 1) requestAnimationFrame(animate);
+        const eased = progress * progress * (3 - 2 * progress);
+        scrollTo(destination * eased);
+        if (progress < 1) frame = window.requestAnimationFrame(animate);
       };
-      requestAnimationFrame(animate);
-    }, 320);
-    return () => window.clearTimeout(timer);
-  }, [entriesLoaded, user.email]);
+      frame = window.requestAnimationFrame(animate);
+    }, 220);
+    window.addEventListener("wheel", cancel, { passive: true });
+    window.addEventListener("touchstart", cancel, { passive: true });
+    window.addEventListener("pointerdown", cancel, { passive: true });
+    window.addEventListener("keydown", cancel);
+    return () => {
+      cancel();
+      window.history.scrollRestoration = previousRestoration;
+      window.removeEventListener("wheel", cancel);
+      window.removeEventListener("touchstart", cancel);
+      window.removeEventListener("pointerdown", cancel);
+      window.removeEventListener("keydown", cancel);
+    };
+  }, [entriesLoaded]);
   const formatEntryTotal = (entry) => {
     const value = Number(entry.total || 0);
     const rate = entry.rates?.[currency];
@@ -165,9 +213,6 @@ function Timeline({ user }) {
     }
   };
 
-  const top = () => window.scrollTo({ top: 0, behavior: "smooth" });
-  const bottom = () =>
-    window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
   const deleteEntry = async (entryId) => {
     try {
       const response = await apiRequest(`/api/entries/${entryId}/`, { method: "DELETE" });
@@ -200,7 +245,7 @@ function Timeline({ user }) {
         </a>
         <div className="toolbar-actions">
           <button className="tool-button" onClick={() => setModal("report")} aria-label={t.reportTimeline}><i className="pi pi-file-pdf" /> <span>{t.reportTimeline}</span></button>
-          <div className="smart-menu-wrap header-smart-wrap">
+          <div className="smart-menu-wrap header-smart-wrap" ref={smartMenuRef}>
             <button className={`tool-button smart-toggle ${smartOpen ? "is-open" : ""}`} aria-expanded={smartOpen} aria-label={t.smartTools} onClick={() => setSmartOpen((value) => !value)}><i className="pi pi-sparkles" /><span>{t.smartTools}</span><i className="pi pi-angle-down caret" /></button>
             {smartOpen && <div className="smart-dropdown header-smart-dropdown" role="menu">{tools.map(([key, icon]) => <button role="menuitem" key={key} onClick={() => { setSmartOpen(false); setModal(key); }}><i className={icon} /><span>{t[key]}</span>{}</button>)}</div>}
           </div>
@@ -251,7 +296,8 @@ function Timeline({ user }) {
               <p>{t.firstVisitMessage.replace("{date}", new Intl.DateTimeFormat(language, { dateStyle: "long" }).format(user.createdAt ? new Date(user.createdAt) : new Date())).replace("{time}", new Intl.DateTimeFormat(language, { timeStyle: "short" }).format(user.createdAt ? new Date(user.createdAt) : new Date()))}</p>
             </div>
           </article>
-          {entries.length === 0 && <article className="timeline-entry entry-empty">
+          {!entriesLoaded && <LoadingSkeleton label={t.timelineLoading || t.sessionChecking} />}
+          {entriesLoaded && entries.length === 0 && <article className="timeline-entry entry-empty">
             <span className="timeline-node">
               <i className="pi pi-plus" />
             </span>
@@ -289,37 +335,11 @@ function Timeline({ user }) {
       </main>
 
       <div className="timeline-floating-actions">
-        <button className="floating-add" onClick={() => setModal("entry")}>
-          <i className="pi pi-plus" />
-          <span>{t.addEntry}</span>
-        </button>
-        <button
-          className="scroll-action"
-          onClick={bottom}
-          aria-label={t.scrollBottom}
-        >
-          <i className="pi pi-angle-down" />
-        </button>
+        <button className="floating-add" onClick={() => setModal("entry")}><i className="pi pi-plus" /><span>{t.addEntry}</span></button>
       </div>
       <div className="timeline-bottom-tools">
-        <button
-          className="theme-toggle"
-          onClick={() => {
-            const next = !dark;
-            setDark(next);
-            localStorage.setItem("seider.darkMode", String(next));
-          }}
-          aria-label={t.darkMode}
-        >
-          <i className={`pi ${dark ? "pi-sun" : "pi-moon"}`} />
-        </button>
-        <button
-          className="scroll-action"
-          onClick={top}
-          aria-label={t.scrollTop}
-        >
-          <i className="pi pi-angle-up" />
-        </button>
+        <ThemeToggle t={dictionaries[language]} className="theme-toggle" />
+        <ScrollControls topLabel={t.scrollTop} bottomLabel={t.scrollBottom} />
       </div>
 
       {modal === "report" && <TimelineReport entries={entries} t={t} language={language} currency={currency} amountsVisible={amountsVisible} onClose={() => setModal(null)} />}

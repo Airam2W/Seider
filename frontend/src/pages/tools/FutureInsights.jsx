@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../../api";
+import LoadingSkeleton from "../../components/LoadingSkeleton";
 import TimelineDialog from "../modals/TimelineDialog";
 import "./FutureInsights.css";
 
@@ -9,8 +10,8 @@ function localToday() {
 }
 
 export default function FutureInsights({ onClose, t, language, currency, amountsVisible }) {
-  const [horizon, setHorizon] = useState("week");
-  const [request, setRequest] = useState({ horizon: "week", revision: 0 });
+  const [horizon, setHorizon] = useState("tomorrow");
+  const [request, setRequest] = useState({ horizon: "tomorrow", revision: 0 });
   const [result, setResult] = useState(null);
   const [state, setState] = useState("loading");
 
@@ -47,11 +48,10 @@ export default function FutureInsights({ onClose, t, language, currency, amounts
   const max = Math.max(1, ...totals.flatMap((item) => [item.income, item.expense]));
   const categoryName = (name) => t.categoryNames?.[name.toLowerCase()] || name;
   const subcategoryName = (name) => t.subcategoryNames?.[name.toLowerCase()] || name;
-  let runningBalance = Number(result?.forecastBaseBalance ?? result?.currentBalance ?? 0);
-  const projectedEntries = [...entries].sort((a, b) => a.fecha.localeCompare(b.fecha)).map((entry) => {
-    runningBalance += Number(entry.total_final);
-    return { ...entry, projectedBalance: runningBalance };
-  });
+  const projectedEntries = [...entries].sort((a, b) => a.fecha.localeCompare(b.fecha)).reduce((acc, entry) => {
+    const previous = acc.length ? acc[acc.length - 1].projectedBalance : Number(result?.forecastBaseBalance ?? result?.currentBalance ?? 0);
+    return [...acc, { ...entry, projectedBalance: previous + Number(entry.total_final) }];
+  }, []);
 
   return <TimelineDialog open onClose={onClose} labelledBy="future-insights-title" closeLabel={t.dismiss} className="future-dialog">
     <span className="timeline-eyebrow">{t.toolsTitle}</span>
@@ -66,7 +66,7 @@ export default function FutureInsights({ onClose, t, language, currency, amounts
       </button>
     </div>
     {!amountsVisible ? <p className="future-note">{t.comparePrivate}</p>
-      : state === "loading" ? <p className="future-state" role="status"><i className="pi pi-spin pi-spinner" /> {t.futureLoading}</p>
+      : state === "loading" ? <LoadingSkeleton label={t.futureLoading} />
       : state === "error" ? <div className="future-state" role="alert"><p>{t.futureError}</p><button type="button" onClick={generate}>{t.searchRetry}</button></div>
       : state === "insufficient" ? <div className="future-state"><i className="pi pi-chart-line" /><h3>{t.futureNeedTitle}</h3>
           <p>{t.futureNeed.replace("{entries}", String(result.historyCount)).replace("{days}", String(result.historyDays)).replace("{minimumEntries}", String(result.minimumEntries)).replace("{minimumDays}", String(result.minimumDays))}</p>

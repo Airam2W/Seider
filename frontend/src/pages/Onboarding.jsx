@@ -7,10 +7,11 @@ import es from "../locales/es.json";
 import ja from "../locales/ja.json";
 import ko from "../locales/ko.json";
 import "./Onboarding.css";
+import LanguagePicker from "../components/LanguagePicker";
+import { ThemeToggle } from "../components/Theme";
+import { goals } from "./goalOptions";
 
 const dictionaries = { en, es, ja, ko };
-const languages = { en: "English", es: "Español", ja: "日本語", ko: "한국어" };
-export const goals = ["daily_spending", "bills_and_income", "save_money", "prefer_not_to_say"];
 const discoveries = ["friend_family", "social_media", "search_engine", "github_dev", "other", "prefer_not_to_say"];
 const zones = {
   "America/Mexico_City": "MXN", "America/Cancun": "MXN", "America/Tijuana": "MXN",
@@ -34,10 +35,6 @@ function suggestedCurrency() {
     }
   } catch { /* Use the default when locale information is unavailable. */ }
   return "USD";
-}
-
-export function goalLabel(t, goal) {
-  return t[`onboardGoal_${goal}`];
 }
 
 export default function Onboarding({ onComplete }) {
@@ -86,9 +83,7 @@ export default function Onboarding({ onComplete }) {
     <div className="onboard-shell">
       <header className="onboard-header">
         <div className="onboard-brand"><img src={`${import.meta.env.BASE_URL}logo.png`} alt="" /> Seider</div>
-        <label className="onboard-language"><i className="pi pi-globe" aria-hidden="true" /><span className="sr-only">{t.language}</span>
-          <select value={language} onChange={(event) => changeLanguage(event.target.value)}>{Object.entries(languages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select>
-        </label>
+        <div className="onboard-header-actions"><LanguagePicker value={language} onChange={changeLanguage} label={t.language} /><ThemeToggle t={t} /></div>
       </header>
       <section className="onboard-card" aria-labelledby="onboard-title">
         <div className="onboard-progress">
@@ -104,8 +99,8 @@ export default function Onboarding({ onComplete }) {
           {step === 0 && <>
             <p className="onboard-suggestion"><i className="pi pi-sparkles" /> {t.onboardSuggested} · {suggestion}</p>
             <div className="onboard-options currency-options">
-              {[...supportedCurrencies].sort((a, b) => Number(b.code === suggestion) - Number(a.code === suggestion)).map(({ code, flag }) =>
-                option(code, currency, setCurrency, `${flag}  ${code}`, currencyName(code)))}
+              {[...supportedCurrencies].sort((a, b) => Number(b.code === suggestion) - Number(a.code === suggestion)).map(({ code }) =>
+                option(code, currency, setCurrency, code, currencyName(code), "pi-wallet"))}
             </div>
           </>}
           {step === 1 && <div className="onboard-options">

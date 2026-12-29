@@ -8,7 +8,8 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.response import Response
 from django.http import HttpResponse
-from seider_gmail import render_report
+from django.utils.http import content_disposition_header
+from pdf_reports import render_report, report_filename
 from .authentication import CookieJWTAuthentication
 
 
@@ -55,8 +56,6 @@ def forward_mail(path, payload):
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         print(f"[gmail] No se pudo conectar a {base}: {exc}", flush=True)
         return False
-    except (urllib.error.URLError, TimeoutError, OSError):
-        return False
 
 
 @api_view(["POST"])
@@ -82,7 +81,7 @@ def report_output(request):
     if report["action"] == "download":
         pdf = render_report(report)
         response = HttpResponse(pdf, content_type="application/pdf")
-        response["Content-Disposition"] = 'attachment; filename="seider-report.pdf"'
+        response["Content-Disposition"] = content_disposition_header(True, report_filename(report))
         return response
     if not forward_mail("/api/reports/email", {"recipient": request.user.email, "report": report}):
         return Response({"code": "delivery_failed"}, status=status.HTTP_502_BAD_GATEWAY)

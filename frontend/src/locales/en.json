@@ -55,7 +55,7 @@
   "messagePlaceholder": "Tell us what is on your mind…",
   "messageHint": "At least 20 characters. Please leave out sensitive financial details.",
   "sendMessage": "Send message",
-  "supportFootnote": "Subject: Message from Seider Support. Email delivery will be available soon.",
+  "supportFootnote": "Subject: Message from Seider Support.",
   "footerTagline": "A little more clarity with your money.",
   "contact": "Contact",
   "createYourAccount": "GET STARTED",
@@ -75,7 +75,7 @@
   "authPrivacy": "Your information is handled with care.",
   "backendUnavailable": "We could not reach the server. Please try again in a moment.",
   "authNotice": "Your details passed the form checks. Account access will be connected in a later step.",
-  "supportNotice": "Your message passed the form checks. Sending will be available soon.",
+  "supportNotice": "Your message was sent to Seider Support. Thank you for contacting us.",
   "validation": {
     "required": "This field is required.",
     "email": "Enter a valid email address.",
@@ -426,14 +426,16 @@
     "reportTimeline": "Timeline report",
     "reportDownload": "Download PDF",
     "reportEmail": "Email PDF",
-    "reportSent": "Report sent to your account email.",
-    "reportError": "Could not complete the report request.",
+    "reportSent": "Your PDF report was sent to your account email.",
+    "reportError": "We could not prepare or send the report. Please try again.",
     "reportAll": "All entries",
     "reportRange": "Date range",
     "reportScope": "Report scope",
     "reportFrom": "From",
     "reportTo": "To",
-    "reportDates": "Choose a valid date range."
+    "reportDates": "Choose a valid date range.",
+    "timelineLoading": "Loading your timeline…",
+    "categoryLoading": "Loading categories…"
   },
   "sessionChecking": "Checking your secure session…",
   "sessionUnavailable": "Timeline is temporarily unavailable",
@@ -482,5 +484,11 @@
   "onboardDiscovery_search_engine": "Search engine",
   "onboardDiscovery_github_dev": "GitHub or a developer community",
   "onboardDiscovery_other": "Other",
-  "onboardDiscovery_prefer_not_to_say": "Prefer not to say"
+  "onboardDiscovery_prefer_not_to_say": "Prefer not to say",
+  "copySupport": "Copy email",
+  "supportCopied": "Support email copied.",
+  "supportCopyError": "Could not copy the email. Select it to copy manually.",
+  "supportDeliveryError": "We could not send your message right now. Please try again.",
+  "themeDark": "Switch to dark mode",
+  "themeLight": "Switch to light mode"
 }

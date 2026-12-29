@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../../api";
+import LoadingSkeleton from "../../components/LoadingSkeleton";
 import TimelineDialog from "../modals/TimelineDialog";
 import "./SearchEntries.css";
 
@@ -136,7 +137,8 @@ export default function SearchEntries({ open, onClose, onEdit, t, language, amou
           </select></label>
         </div>
         {error ? <div className="search-empty" role="alert"><p>{t.searchError}</p><button type="button" className="search-retry" onClick={() => setRetry((value) => value + 1)}>{t.searchRetry}</button></div>
-          : !loading && !results.length ? <div className="search-empty"><i className="pi pi-search" /><p>{t.searchEmpty}</p><button type="button" className="search-retry" onClick={reset}>{t.searchReset}</button></div>
+          : loading ? <LoadingSkeleton label={t.searchLoading} rows={2} />
+          : !results.length ? <div className="search-empty"><i className="pi pi-search" /><p>{t.searchEmpty}</p><button type="button" className="search-retry" onClick={reset}>{t.searchReset}</button></div>
           : <div className="search-result-list" aria-busy={loading}>{results.map((entry) => <article className="search-result-card" key={entry.id}>
             <div className="search-result-top"><time dateTime={entry.date}>{dateLabel(entry.date)}</time><strong>{amountsVisible ? money(entry) : "••••••"}</strong></div>
             <div className="search-result-tags">{[...new Set(entry.lines.map((line) => [t.categoryNames?.[line.category?.toLowerCase()] || line.category, t.subcategoryNames?.[line.subcategory?.toLowerCase()] || line.subcategory].filter(Boolean).join(" / ")))].map((label) => <span key={label}>{label}</span>)}</div>

@@ -55,7 +55,7 @@
   "messagePlaceholder": "Cuéntanos qué tienes en mente…",
   "messageHint": "Mínimo 20 caracteres. Evita incluir información financiera sensible.",
   "sendMessage": "Enviar mensaje",
-  "supportFootnote": "Asunto: Mensaje desde Soporte de Seider. El envío estará disponible próximamente.",
+  "supportFootnote": "Asunto: Mensaje de soporte de Seider.",
   "footerTagline": "Un poco más de claridad para tu dinero.",
   "contact": "Contacto",
   "createYourAccount": "EMPIEZA HOY",
@@ -75,7 +75,7 @@
   "authPrivacy": "Tratamos tu información con cuidado.",
   "backendUnavailable": "No pudimos conectar con el servidor. Inténtalo de nuevo en un momento.",
   "authNotice": "Tus datos pasaron las validaciones del formulario. El acceso a cuentas se conectará más adelante.",
-  "supportNotice": "Tu mensaje pasó las validaciones. El envío estará disponible próximamente.",
+  "supportNotice": "Tu mensaje se envió a Soporte de Seider. Gracias por escribirnos.",
   "validation": {
     "required": "Este campo es obligatorio.",
     "email": "Escribe un correo válido.",
@@ -426,14 +426,16 @@
     "reportTimeline": "Reporte del Timeline",
     "reportDownload": "Descargar PDF",
     "reportEmail": "Enviar PDF por correo",
-    "reportSent": "Reporte enviado a tu correo de cuenta.",
-    "reportError": "No se pudo completar la solicitud.",
+    "reportSent": "Tu reporte PDF se envió al correo de tu cuenta.",
+    "reportError": "No pudimos preparar o enviar el reporte. Inténtalo de nuevo.",
     "reportAll": "Todas las entradas",
     "reportRange": "Rango de fechas",
     "reportScope": "Contenido del reporte",
     "reportFrom": "Desde",
     "reportTo": "Hasta",
-    "reportDates": "Elige un rango de fechas válido."
+    "reportDates": "Elige un rango de fechas válido.",
+    "timelineLoading": "Cargando tu timeline…",
+    "categoryLoading": "Cargando categorías…"
   },
   "sessionChecking": "Comprobando tu sesión segura…",
   "sessionUnavailable": "Timeline no está disponible temporalmente",
@@ -482,5 +484,11 @@
   "onboardDiscovery_search_engine": "Buscador de internet",
   "onboardDiscovery_github_dev": "GitHub o una comunidad de desarrollo",
   "onboardDiscovery_other": "Otro",
-  "onboardDiscovery_prefer_not_to_say": "Prefiero no responder"
+  "onboardDiscovery_prefer_not_to_say": "Prefiero no responder",
+  "copySupport": "Copiar correo",
+  "supportCopied": "Correo de soporte copiado.",
+  "supportCopyError": "No se pudo copiar el correo. Selecciónalo para copiarlo manualmente.",
+  "supportDeliveryError": "No pudimos enviar tu mensaje en este momento. Inténtalo de nuevo.",
+  "themeDark": "Activar modo oscuro",
+  "themeLight": "Activar modo claro"
 }

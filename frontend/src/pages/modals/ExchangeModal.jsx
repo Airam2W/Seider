@@ -293,9 +293,9 @@ function CurrencyPicker({ label, value, language, onChange }) {
     <label className="exchange-currency-field">
       <span>{label}</span>
       <select value={value} onChange={(event) => onChange(event.target.value)}>
-        {supportedCurrencies.map(({ code, flag }) => (
+        {supportedCurrencies.map(({ code }) => (
           <option key={code} value={code}>
-            {flag} {code} ·{" "}
+            {code} ·{" "}
             {new Intl.DisplayNames([language], { type: "currency" }).of(code)}
           </option>
         ))}

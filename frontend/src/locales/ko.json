@@ -55,7 +55,7 @@
   "messagePlaceholder": "전하고 싶은 내용을 입력해 주세요…",
   "messageHint": "20자 이상 입력해 주세요. 민감한 금융 정보는 포함하지 마세요.",
   "sendMessage": "메시지 보내기",
-  "supportFootnote": "제목: Seider 지원팀에 보내는 메시지. 이메일 전송 기능은 추후 제공됩니다.",
+  "supportFootnote": "제목: Seider 지원 메시지",
   "footerTagline": "내 돈의 흐름을 더 명확하게.",
   "contact": "문의",
   "createYourAccount": "시작하기",
@@ -75,7 +75,7 @@
   "authPrivacy": "정보를 소중하게 다루겠습니다.",
   "backendUnavailable": "서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.",
   "authNotice": "입력 정보가 양식 검증을 통과했습니다. 계정 기능은 추후 연결됩니다.",
-  "supportNotice": "메시지가 양식 검증을 통과했습니다. 전송 기능은 추후 제공됩니다.",
+  "supportNotice": "Seider 지원팀에 메시지를 보냈어요. 문의해 주셔서 감사합니다.",
   "validation": {
     "required": "필수 입력 항목입니다.",
     "email": "올바른 이메일 주소를 입력해 주세요.",
@@ -426,14 +426,16 @@
     "reportTimeline": "타임라인 보고서",
     "reportDownload": "PDF 다운로드",
     "reportEmail": "PDF 이메일 전송",
-    "reportSent": "계정 이메일로 보고서를 보냈어요.",
-    "reportError": "보고서 요청을 완료하지 못했어요.",
+    "reportSent": "PDF 보고서를 계정 이메일로 보냈어요.",
+    "reportError": "보고서를 처리하지 못했어요. 다시 시도해 주세요.",
     "reportAll": "모든 항목",
     "reportRange": "날짜 범위",
     "reportScope": "보고서 범위",
     "reportFrom": "시작일",
     "reportTo": "종료일",
-    "reportDates": "올바른 날짜 범위를 선택하세요."
+    "reportDates": "올바른 날짜 범위를 선택하세요.",
+    "timelineLoading": "타임라인을 불러오는 중…",
+    "categoryLoading": "카테고리를 불러오는 중…"
   },
   "sessionChecking": "보안 세션을 확인하고 있어요…",
   "sessionUnavailable": "타임라인을 일시적으로 사용할 수 없습니다",
@@ -482,5 +484,11 @@
   "onboardDiscovery_search_engine": "검색 엔진",
   "onboardDiscovery_github_dev": "GitHub 또는 개발자 커뮤니티",
   "onboardDiscovery_other": "기타",
-  "onboardDiscovery_prefer_not_to_say": "응답하지 않음"
+  "onboardDiscovery_prefer_not_to_say": "응답하지 않음",
+  "copySupport": "이메일 복사",
+  "supportCopied": "지원 이메일을 복사했어요.",
+  "supportCopyError": "복사하지 못했어요. 이메일을 선택해 복사해 주세요.",
+  "supportDeliveryError": "지금 메시지를 보내지 못했어요. 다시 시도해 주세요.",
+  "themeDark": "다크 모드로 전환",
+  "themeLight": "라이트 모드로 전환"
 }

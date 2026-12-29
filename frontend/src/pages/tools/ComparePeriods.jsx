@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../../api";
 import ReportActions from "../modals/ReportActions";
+import LoadingSkeleton from "../../components/LoadingSkeleton";
 import TimelineDialog from "../modals/TimelineDialog";
 import "./ComparePeriods.css";
 
@@ -65,7 +66,7 @@ export default function ComparePeriods({ onClose, t, language, currency, amounts
       </select></label>
       <span className="compare-currency"><i className="pi pi-wallet" aria-hidden="true" /> {currency}</span>
     </div>
-    {loading ? <div className="compare-state" role="status"><i className="pi pi-spin pi-spinner" /> {t.compareLoading}</div>
+    {loading ? <LoadingSkeleton label={t.compareLoading} />
       : error ? <div className="compare-state" role="alert"><p>{t.compareError}</p><button type="button" onClick={() => setRetry((value) => value + 1)}>{t.searchRetry}</button></div>
       : data && <>
         <ReportActions t={t} disabled={!amountsVisible} report={{ title: t.comparisonTool, language, subtitle: t[`compare_${period}`] + " · " + (mode === "elapsed" ? t.compareElapsed : t.compareFull) + " · " + currency, sections: [{ heading: t.compareCurrent + " · " + range(data.current), rows: ["income", "expense", "net"].map(k => t[`compare_${k}`] + ": " + money(data.current.totals[k])) }, { heading: t.comparePrevious + " · " + range(data.previous), rows: ["income", "expense", "net"].map(k => t[`compare_${k}`] + ": " + money(data.previous.totals[k])) }, { heading: t.compareGroup, rows: groups.map(item => labelFor(item) + " · " + money(item.current[metric]) + " / " + money(item.previous[metric])) }, { heading: t.compareGroupHistory, rows: data.history.map(item => range(item) + ": " + money(item.totals[metric])) }] }} />

@@ -2,6 +2,12 @@ import { useState } from "react";
 import { apiRequest } from "../../api";
 import { useNotifications } from "../../components/Notifications";
 
+function reportFilename(report) {
+  const slug = [report.title || "report", report.subtitle || ""].join("-").normalize("NFKC").toLowerCase()
+    .replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^[-_]+|[-_]+$/g, "");
+  return "seider-" + Array.from(slug).slice(0, 110).join("").replace(/[-_]+$/g, "") + ".pdf";
+}
+
 export default function ReportActions({ report, t, disabled }) {
   const [busy, setBusy] = useState("");
   const notify = useNotifications();
@@ -13,7 +19,7 @@ export default function ReportActions({ report, t, disabled }) {
       if (action === "download") {
         const url = URL.createObjectURL(await response.blob());
         const link = document.createElement("a");
-        link.href = url; link.download = "seider-report.pdf"; link.click();
+        link.href = url; link.download = reportFilename(report); link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       } else notify(t.reportSent, "success");
     } catch { notify(t.reportError, "error"); }

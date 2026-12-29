@@ -13,7 +13,7 @@ from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
 from email_templates import COPY, make_contact_email, make_report_email
-from seider_gmail import render_report
+from pdf_reports import render_report, report_filename
 
 log = logging.getLogger("seider-gmail")
 EMAIL = re.compile(r"[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+")
@@ -145,7 +145,7 @@ def create_app(env=None, mailer=None):
             return error("invalid_request", 400)
         if not report_limit.allow(recipient.lower()):
             return error("rate_limited", 429)
-        return deliver(to=recipient, pdf=render_report(report), filename="seider-report.pdf",
+        return deliver(to=recipient, pdf=render_report(report), filename=report_filename(report),
                        **make_report_email(report["title"], report["language"]))
 
     @app.errorhandler(Exception)

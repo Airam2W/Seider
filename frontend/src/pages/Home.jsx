@@ -7,10 +7,12 @@ import ja from "../locales/ja.json";
 import ko from "../locales/ko.json";
 import { apiRequest } from "../api";
 import Icon from "../components/Icon";
+import LanguagePicker from "../components/LanguagePicker";
+import { ThemeToggle } from "../components/Theme";
+import ScrollControls from "../components/ScrollControls";
 import { useNotifications } from "../components/Notifications";
 
 const languages = { en, es, ja, ko };
-const languageNames = { en: "English", es: "Español", ja: "日本語", ko: "한국어" };
 
 function Home() {
   const [language, setLanguage] = useState(
@@ -113,6 +115,25 @@ function Home() {
     }
   };
 
+  const copySupportEmail = async () => {
+    const email = "airam2ww@gmail.com";
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(email);
+      else {
+        const field = document.createElement("textarea");
+        field.value = email;
+        field.style.position = "fixed";
+        field.style.opacity = "0";
+        document.body.appendChild(field);
+        field.select();
+        const copied = document.execCommand("copy");
+        field.remove();
+        if (!copied) throw new Error();
+      }
+      notify(t.supportCopied, "success");
+    } catch { notify(t.supportCopyError, "error"); }
+  };
+
   const submitSupport = async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -146,7 +167,7 @@ function Home() {
         },
       );
       if (!response.ok) {
-        setNotice((languages[languageRef.current] || en).supportInvalid);
+        setNotice((languages[languageRef.current] || en).supportDeliveryError);
         return;
       }
       setNotice((languages[languageRef.current] || en).supportNotice, "success");
@@ -170,21 +191,8 @@ function Home() {
           <a href="#support">{t.support}</a>
         </nav>
         <div className="nav-actions">
-          <label className="language-picker">
-            <span className="sr-only">{t.language}</span>
-            <span aria-hidden="true" className="pi pi-globe"></span>
-            <select
-              value={language}
-              onChange={(e) => changeLanguage(e.target.value)}
-              aria-label={t.language}
-            >
-              {Object.keys(languageNames).map((key) => (
-                <option key={key} value={key}>
-                  {languageNames[key]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <LanguagePicker value={language} onChange={changeLanguage} label={t.language} />
+          <ThemeToggle t={t} />
           <button
             className="button button-quiet nav-login"
             onClick={() => openAuth("login")}
@@ -223,7 +231,7 @@ function Home() {
               </button>
               <a className="text-link" href="#why">
                 {t.discover}
-                <span aria-hidden="true"> ↓</span>
+                <i className="pi pi-arrow-down" aria-hidden="true" />
               </a>
             </div>
             <div className="hero-assurance">
@@ -247,7 +255,7 @@ function Home() {
                   $12,840<span>.50</span>
                 </strong>
                 <div className="balance-change">
-                  <span>↗ 8.2%</span> {t.thisMonth}
+                  <span><i className="pi pi-arrow-up-right" aria-hidden="true" /> 8.2%</span> {t.thisMonth}
                 </div>
                 <div className="balance-chart">
                   <svg
@@ -288,10 +296,10 @@ function Home() {
               <div className="dash-row">
                 <div className="dash-row-head">
                   <strong>{t.recentActivity}</strong>
-                  <span>{t.viewAll} →</span>
+                  <span>{t.viewAll} <i className="pi pi-arrow-right" aria-hidden="true" /></span>
                 </div>
                 <div className="activity">
-                  <span className="activity-icon food">◉</span>
+                  <span className="activity-icon food"><i className="pi pi-shopping-cart" aria-hidden="true" /></span>
                   <span>
                     <b>{t.groceries}</b>
                     <small>{t.today}</small>
@@ -299,7 +307,7 @@ function Home() {
                   <strong className="negative">−$64.20</strong>
                 </div>
                 <div className="activity">
-                  <span className="activity-icon income">↙</span>
+                  <span className="activity-icon income"><i className="pi pi-arrow-down-left" aria-hidden="true" /></span>
                   <span>
                     <b>{t.salary}</b>
                     <small>{t.yesterday}</small>
@@ -307,7 +315,7 @@ function Home() {
                   <strong className="positive">+$2,400.00</strong>
                 </div>
                 <div className="activity">
-                  <span className="activity-icon home-icon">⌂</span>
+                  <span className="activity-icon home-icon"><i className="pi pi-home" aria-hidden="true" /></span>
                   <span>
                     <b>{t.housing}</b>
                     <small>{t.dateExample}</small>
@@ -324,10 +332,7 @@ function Home() {
                 <b>{t.spendingInsight}</b>
                 <small>{t.spendingInsightText}</small>
               </span>
-              <span className="note-check">✓</span>
-            </div>
-            <div className="visual-caption">
-              <span /> {t.previewCaption}
+              <span className="note-check"><i className="pi pi-check" aria-hidden="true" /></span>
             </div>
           </div>
         </section>
@@ -384,6 +389,7 @@ function Home() {
             <span className="eyebrow">{t.supportEyebrow}</span>
             <h2>{t.supportTitle}</h2>
             <p>{t.supportDescription}</p>
+            <div className="support-contact-row">
             <a className="support-email" href="mailto:airam2ww@gmail.com">
               <span className="email-icon">
                 <Icon name="mail" />
@@ -394,6 +400,8 @@ function Home() {
               </span>
               <Icon name="arrow" size={17} />
             </a>
+            <button type="button" className="support-copy-btn" onClick={copySupportEmail} aria-label={t.copySupport} title={t.copySupport}><i className="pi pi-copy" aria-hidden="true" /> <span>{t.copySupport}</span></button>
+            </div>
           </div>
           <form className="support-form" onSubmit={submitSupport} noValidate>
             <h3>{t.sendNote}</h3>
@@ -434,11 +442,11 @@ function Home() {
             <button className="button button-primary" type="submit" disabled={isSendingSupport}>
               {isSendingSupport ? <><i className="pi pi-spin pi-spinner" aria-hidden="true" />{t.sendingMessage}</> : <>{t.sendMessage}<Icon name="arrow" size={17} /></>}
             </button>
-            <small className="form-footnote">{t.supportFootnote}</small>
           </form>
         </section>
       </main>
 
+      <ScrollControls topLabel={t.timeline.scrollTop} bottomLabel={t.timeline.scrollBottom} className="home-scroll-controls" showAtTop={false} />
       <footer className="footer">
         <a href="#home" className="brand">
           <img src={`${import.meta.env.BASE_URL}logo.png`} alt="Seider logo" width="32" height="32" />
