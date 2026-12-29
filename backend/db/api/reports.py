@@ -49,6 +49,12 @@ def forward_mail(path, payload):
     try:
         with urllib.request.urlopen(request, timeout=45) as response:
             return response.status == 202
+    except urllib.error.HTTPError as exc:
+        print(f"[gmail] Flask respondió {exc.code}: {exc.read()[:200]!r}", flush=True)
+        return False
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        print(f"[gmail] No se pudo conectar a {base}: {exc}", flush=True)
+        return False
     except (urllib.error.URLError, TimeoutError, OSError):
         return False
 
