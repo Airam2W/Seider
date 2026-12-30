@@ -14,7 +14,6 @@ function ExchangeModal({
   onClose,
   language,
   preferredCurrency,
-  onPreferredCurrencyChange,
   t,
 }) {
   const notify = useNotifications();
@@ -94,7 +93,6 @@ function ExchangeModal({
 
   const changeFromCurrency = (nextCurrency) => {
     setFromCurrency(nextCurrency);
-    onPreferredCurrencyChange(nextCurrency);
     setRateData(readExchangeCache(nextCurrency));
     setErrorCurrency("");
     setOfflineCurrency("");

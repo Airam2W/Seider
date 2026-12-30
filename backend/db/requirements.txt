@@ -8,3 +8,4 @@ gunicorn
 whitenoise
 Flask
 reportlab
+cryptography

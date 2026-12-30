@@ -2,9 +2,10 @@ import json
 import os
 import urllib.error
 import urllib.request
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
+from django.db.models import Prefetch
 from rest_framework import status
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -12,7 +13,8 @@ from rest_framework.response import Response
 
 from .authentication import CookieJWTAuthentication
 from .comparison import CURRENCIES
-from .models import Entry
+from .models import Entry, EntryLine
+from .service_token import create_service_token
 
 
 def recorded_balance(user, reference, currency):
@@ -33,6 +35,29 @@ def recorded_balance(user, reference, currency):
     return balance, today_balance, missing
 
 
+def load_history(user, reference, include_today):
+    """Future ya no lee la base: Django descifra y le envía solo lo necesario."""
+    end = reference + timedelta(days=1) if include_today else reference
+    entries = (Entry.objects.filter(user=user, entry_date__gte=reference - timedelta(days=730), entry_date__lt=end)
+               .order_by("-entry_date", "-id")
+               .prefetch_related(Prefetch("lines", queryset=EntryLine.objects.select_related("category", "subcategory")))[:2000])
+    history, total_lines = [], 0
+    for entry in entries:
+        groups = {}
+        for line in entry.lines.all():
+            if not line.subcategory or total_lines >= 20000:
+                continue
+            lines = groups.setdefault(line.category.name, [])
+            if len(lines) < 100:
+                lines.append({"subcategoria": line.subcategory.name, "income": str(line.income), "expense": str(line.expense)})
+                total_lines += 1
+        history.append({"fecha": entry.entry_date.isoformat(), "total_final": str(entry.total),
+                        "moneda": entry.currency, "notas": entry.notes[:5000],
+                        "tipos_cambio": entry.rates or {},
+                        "grupos": [{"categoria": name, "lineas": lines} for name, lines in list(groups.items())[:100]]})
+    return history
+
+
 @api_view(["POST"])
 @authentication_classes([CookieJWTAuthentication])
 @permission_classes([IsAuthenticated])
@@ -46,11 +71,14 @@ def future_insights(request):
     except (ValueError, TypeError):
         return Response({"code": "invalid_settings"}, status=status.HTTP_400_BAD_REQUEST)
 
-    payload = json.dumps({"user_id": request.user.pk, "horizon": horizon, "history": [],
+    history = load_history(request.user, reference, horizon in ("today", "tomorrow"))
+    payload = json.dumps({"user_id": request.user.pk, "horizon": horizon, "history": history,
                           "reference_date": reference.isoformat(), "currency": currency}).encode("utf-8")
     base = os.getenv("FUTURE_SERVICE_URL", "http://127.0.0.1:8001").rstrip("/")
-    call = urllib.request.Request(f"{base}/predict", data=payload, headers={"Content-Type": "application/json"}, method="POST")
     try:
+        token = create_service_token(os.getenv("FUTURE_JWT_SECRET", ""), request.user.pk, payload)
+        call = urllib.request.Request(f"{base}/predict", data=payload, method="POST",
+                                      headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
         with urllib.request.urlopen(call, timeout=60) as response:
             entries = json.load(response)
             metadata = {

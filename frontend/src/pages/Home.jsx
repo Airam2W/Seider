@@ -13,6 +13,12 @@ import ScrollControls from "../components/ScrollControls";
 import { useNotifications } from "../components/Notifications";
 
 const languages = { en, es, ja, ko };
+const toolCards = [
+  ["spending", "pi-chart-pie"],
+  ["compare", "pi-chart-line"],
+  ["search", "pi-search"],
+  ["future", "pi-sparkles"],
+];
 
 function Home() {
   const [language, setLanguage] = useState(
@@ -188,6 +194,7 @@ function Home() {
         </a>
         <nav className="nav-links" aria-label={t.mainNav}>
           <a href="#why">{t.why}</a>
+          <a href="#tools">{t.homeToolsNav}</a>
           <a href="#support">{t.support}</a>
         </nav>
         <div className="nav-actions">
@@ -334,6 +341,7 @@ function Home() {
               </span>
               <span className="note-check"><i className="pi pi-check" aria-hidden="true" /></span>
             </div>
+            <div className="visual-caption"><span /> {t.previewCaption}</div>
           </div>
         </section>
 
@@ -382,6 +390,39 @@ function Home() {
               <p>{t.featureInControlText}</p>
             </article>
           </div>
+        </section>
+
+        <section className="home-tools-section" id="tools">
+          <div className="section-heading">
+            <span className="eyebrow">{t.homeToolsEyebrow}</span>
+            <h2>{t.homeToolsTitle}</h2>
+            <p>{t.homeToolsDescription}</p>
+          </div>
+          <div className="home-tools-grid">
+            {toolCards.map(([key, icon]) => <article className="home-tool-card" key={key}>
+              <span className="home-tool-icon"><i className={`pi ${icon}`} aria-hidden="true" /></span>
+              <h3>{t[`homeTool_${key}`]}</h3>
+              <p>{t[`homeTool_${key}Text`]}</p>
+            </article>)}
+          </div>
+          <p className="home-tools-note"><i className="pi pi-info-circle" aria-hidden="true" /> {t.homeForecastNote}</p>
+        </section>
+
+        <section className="home-start-section" id="how">
+          <div className="home-start-heading">
+            <span className="eyebrow">{t.homeStartEyebrow}</span>
+            <h2>{t.homeStartTitle}</h2>
+            <p>{t.homeStartDescription}</p>
+          </div>
+          <ol className="home-steps">
+            {["setup", "record", "review"].map((key, index) => <li key={key}>
+              <span className="home-step-number">{String(index + 1).padStart(2, "0")}</span>
+              <div><h3>{t[`homeStep_${key}`]}</h3><p>{t[`homeStep_${key}Text`]}</p></div>
+            </li>)}
+          </ol>
+          <button className="button button-primary" onClick={() => openAuth("signup")}>
+            {t.createAccount} <Icon name="arrow" size={18} />
+          </button>
         </section>
 
         <section className="support-section" id="support">

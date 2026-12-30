@@ -3,7 +3,6 @@ uvicorn
 pandas
 scikit-learn
 joblib
-sqlalchemy
-psycopg[binary]
+numpy
 python-dotenv
 pydantic

@@ -1,17 +1,22 @@
 from django.conf import settings
 from django.db import models
 
+from .fields import (
+    EncryptedBinaryField, EncryptedDecimalField, EncryptedJSONField,
+    EncryptedKeyField, EncryptedTextField,
+)
+
 
 class Category(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="seider_categories")
-    key = models.SlugField(max_length=60)
-    name = models.CharField(max_length=80)
+    key = EncryptedKeyField()
+    name = EncryptedTextField()
     color = models.CharField(max_length=7, default="#4b9bcc")
     is_default = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["created_at", "name"]
+        ordering = ["created_at", "id"]
         constraints = [models.UniqueConstraint(fields=["user", "key"], name="unique_user_category_key")]
 
     def __str__(self):
@@ -20,13 +25,13 @@ class Category(models.Model):
 
 class Subcategory(models.Model):
     category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="subcategories")
-    key = models.SlugField(max_length=60)
-    name = models.CharField(max_length=80)
+    key = EncryptedKeyField()
+    name = EncryptedTextField()
     is_default = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["created_at", "name"]
+        ordering = ["created_at", "id"]
         constraints = [models.UniqueConstraint(fields=["category", "key"], name="unique_category_subcategory_key")]
 
     def __str__(self):
@@ -36,10 +41,10 @@ class Subcategory(models.Model):
 class Entry(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="seider_entries")
     entry_date = models.DateField()
-    currency = models.CharField(max_length=3)
-    total = models.DecimalField(max_digits=16, decimal_places=2, default=0)
-    notes = models.TextField(blank=True)
-    rates = models.JSONField(default=dict)
+    currency = EncryptedTextField()
+    total = EncryptedDecimalField(default=0)
+    notes = EncryptedTextField(blank=True)
+    rates = EncryptedJSONField(default=dict)
     rate_date = models.DateField(null=True, blank=True)
     rate_source = models.CharField(max_length=120, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -54,16 +59,16 @@ class EntryLine(models.Model):
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="lines")
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="entry_lines")
     subcategory = models.ForeignKey(Subcategory, null=True, blank=True, on_delete=models.PROTECT, related_name="entry_lines")
-    income = models.DecimalField(max_digits=16, decimal_places=2, default=0)
-    expense = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    income = EncryptedDecimalField(default=0)
+    expense = EncryptedDecimalField(default=0)
 
 
 class Receipt(models.Model):
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="receipts")
-    filename = models.CharField(max_length=255)
+    filename = EncryptedTextField()
     content_type = models.CharField(max_length=100)
     size = models.PositiveIntegerField()
-    data = models.BinaryField()
+    data = EncryptedBinaryField()
     created_at = models.DateTimeField(auto_now_add=True)
 
 CURRENCY_CODES = ("USD", "AUD", "CAD", "CHF", "CNY", "EUR", "GBP", "JPY", "KRW", "MXN", "NZD", "SEK")
@@ -87,7 +92,11 @@ class Discovery(models.TextChoices):
 
 class UserProfile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="seider_profile")
-    base_currency = models.CharField(max_length=3, default="USD", blank=True, choices=[(code, code) for code in CURRENCY_CODES])
+    base_currency = EncryptedTextField(default="USD", blank=True)
+    full_name = EncryptedTextField(default="", blank=True)
+    # Clave de datos envuelta con la contraseña del usuario.
+    wrapped_key = models.TextField(default="", blank=True)
+    key_salt = models.TextField(default="", blank=True)
     goal = models.CharField(max_length=32, choices=Goal.choices, default=Goal.PREFER_NOT_TO_SAY)
     discovery = models.CharField(max_length=32, choices=Discovery.choices, default=Discovery.PREFER_NOT_TO_SAY)
     onboarding_completed = models.BooleanField(default=False)

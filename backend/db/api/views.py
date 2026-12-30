@@ -3,6 +3,7 @@ import json
 import re
 import urllib.parse
 import urllib.request
+from cryptography.exceptions import InvalidTag
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from html import escape
@@ -16,14 +17,40 @@ from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
+from django.utils.http import content_disposition_header
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework import serializers, status
-from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from .models import Category, Entry, EntryLine, Receipt, Subcategory, UserProfile
 
 from .authentication import COOKIE_NAME, TOKEN_LIFETIME_SECONDS, CookieJWTAuthentication, create_access_token
+from .comparison import CURRENCIES
+from .keys import unlock_data_key
+from .security import LoginThrottle, RegisterThrottle
+
+MAX_LINES = 100
+MAX_AMOUNT = Decimal("99999999999999.99")
+
+
+def _clean_name(value):
+    """Nombre sin caracteres de control."""
+    return re.sub(r"[\x00-\x1f\x7f]", "", str(value)).strip()
+
+
+def _valid_id(value):
+    return str(value).isdecimal() and len(str(value)) <= 18
+
+
+def _name_taken(queryset, name):
+    # Los nombres están cifrados: se comparan después de descifrar.
+    return any(item.name.casefold() == name.casefold() for item in queryset)
+
+
+def _display_name(user):
+    profile = UserProfile.objects.filter(user=user).first()
+    return (profile.full_name if profile else "") or user.first_name
 
 
 class AuthValidationSerializer(serializers.Serializer):
@@ -140,36 +167,55 @@ def entries_api(request, entry_id=None):
     data = request.data
     try:
         entry_date = date.fromisoformat(str(data.get("date", "")))
+        if not 1900 <= entry_date.year <= 2100:
+            raise ValueError("Choose a valid date.")
         currency = str(data.get("currency", "")).upper()
-        if not re.fullmatch(r"[A-Z]{3}", currency):
+        if currency not in CURRENCIES:
             raise ValueError("Choose a valid currency.")
         raw_lines = json.loads(data.get("lines", "[]")) if isinstance(data.get("lines"), str) else data.get("lines", [])
         if not isinstance(raw_lines, list) or not raw_lines:
             raise ValueError("Add at least one entry line.")
+        if len(raw_lines) > MAX_LINES:
+            raise ValueError("Too many entry lines.")
         clean_lines, total = [], Decimal("0")
         for item in raw_lines:
+            if not isinstance(item, dict) or not _valid_id(item.get("categoryId")):
+                raise ValueError("Invalid entry data.")
             category = Category.objects.get(id=item["categoryId"], user=request.user)
             subcategory = None
             if not item.get("subcategoryId"):
                 raise ValueError("Choose a subcategory for every entry line.")
+            if not _valid_id(item["subcategoryId"]):
+                raise ValueError("Invalid entry data.")
             subcategory = Subcategory.objects.get(id=item["subcategoryId"], category=category)
             income = Decimal(str(item.get("income", "0") or "0"))
             expense = Decimal(str(item.get("expense", "0") or "0"))
-            if income < 0 or expense < 0 or income > Decimal("99999999999999.99") or expense > Decimal("99999999999999.99"):
+            if not income.is_finite() or not expense.is_finite() or not 0 <= income <= MAX_AMOUNT or not 0 <= expense <= MAX_AMOUNT:
                 raise ValueError("Amounts must be positive and within the supported range.")
+            income, expense = income.quantize(Decimal("0.01")), expense.quantize(Decimal("0.01"))
             if income or expense:
                 clean_lines.append((category, subcategory, income, expense))
                 total += income - expense
         if not clean_lines:
             raise ValueError("Enter an income or expense amount.")
-        notes = sanitize_rich_notes(str(data.get("notes", "")))[:10000]
+        if abs(total) > MAX_AMOUNT:
+            raise ValueError("Amounts must be positive and within the supported range.")
+        notes = sanitize_rich_notes(str(data.get("notes", ""))[:10000])
+        remove_ids = data.get("removeReceiptIds", "[]")
+        if isinstance(remove_ids, str):
+            remove_ids = json.loads(remove_ids)
+        if not isinstance(remove_ids, list) or len(remove_ids) > 50 or not all(_valid_id(value) for value in remove_ids):
+            raise ValueError("Invalid entry data.")
         rates, rate_date = _get_historical_rates(entry_date, currency)
     except (ValueError, TypeError, KeyError, InvalidOperation, Category.DoesNotExist, Subcategory.DoesNotExist, json.JSONDecodeError) as exc:
-        return Response({"error": str(exc) or "Invalid entry data."}, status=status.HTTP_400_BAD_REQUEST)
+        # Solo se muestran nuestros propios mensajes, nunca errores internos.
+        message = str(exc) if type(exc) is ValueError else "Invalid entry data."
+        return Response({"error": message}, status=status.HTTP_400_BAD_REQUEST)
     except Exception:
         return Response({"error": "Historical exchange rates could not be loaded. Please try again."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
     files = request.FILES.getlist("receipts")
-    if len(files) > 5:
+    kept = existing_entry.receipts.exclude(id__in=remove_ids).count() if existing_entry else 0
+    if kept + len(files) > 5:
         return Response({"error": "You can attach up to 5 receipts."}, status=status.HTTP_400_BAD_REQUEST)
     for file in files:
         if file.size > (10 * 1024 * 1024):
@@ -198,7 +244,7 @@ def entries_api(request, entry_id=None):
                                          notes=notes, rates=rates, rate_date=rate_date, rate_source="Frankfurter reference rates")
         EntryLine.objects.bulk_create([EntryLine(entry=entry, category=cat, subcategory=sub, income=income, expense=expense)
                                        for cat, sub, income, expense in clean_lines])
-        for receipt_id in json.loads(data.get("removeReceiptIds", "[]")) if isinstance(data.get("removeReceiptIds", "[]"), str) else data.get("removeReceiptIds", []):
+        for receipt_id in remove_ids:
             Receipt.objects.filter(id=receipt_id, entry=entry).delete()
         for file in files:
             Receipt.objects.create(entry=entry, filename=file.name[:255], content_type=file.content_type,
@@ -215,6 +261,8 @@ def categories_api(request):
     category_id = request.data.get("categoryId")
     subcategory_id = request.data.get("subcategoryId")
     target_type = request.data.get("targetType", "category")
+    if any(value not in (None, "") and not _valid_id(value) for value in (category_id, subcategory_id)):
+        return Response({"error": "Invalid identifier."}, status=status.HTTP_400_BAD_REQUEST)
     if request.method in ("PATCH", "DELETE"):
         try:
             category = Category.objects.get(id=category_id, user=request.user)
@@ -233,10 +281,10 @@ def categories_api(request):
                 except ProtectedError:
                     return Response({"error": "This subcategory is used by saved entries."}, status=status.HTTP_409_CONFLICT)
                 return Response(status=status.HTTP_204_NO_CONTENT)
-            name = str(request.data.get("name", "")).strip()
+            name = _clean_name(request.data.get("name", ""))
             if len(name) < 2 or len(name) > 80:
                 return Response({"error": "Names must contain 2 to 80 characters."}, status=status.HTTP_400_BAD_REQUEST)
-            if Subcategory.objects.filter(category=category, name__iexact=name).exclude(id=subcategory.id).exists():
+            if _name_taken(Subcategory.objects.filter(category=category).exclude(id=subcategory.id), name):
                 return Response({"error": "A subcategory with this name already exists."}, status=status.HTTP_409_CONFLICT)
             subcategory.name, subcategory.is_default = name, False
             try:
@@ -250,10 +298,10 @@ def categories_api(request):
             except ProtectedError:
                 return Response({"error": "This category is used by saved entries."}, status=status.HTTP_409_CONFLICT)
             return Response(status=status.HTTP_204_NO_CONTENT)
-        name = str(request.data.get("name", "")).strip()
+        name = _clean_name(request.data.get("name", ""))
         if len(name) < 2 or len(name) > 80:
             return Response({"error": "Names must contain 2 to 80 characters."}, status=status.HTTP_400_BAD_REQUEST)
-        if Category.objects.filter(user=request.user, name__iexact=name).exclude(id=category.id).exists():
+        if _name_taken(Category.objects.filter(user=request.user).exclude(id=category.id), name):
             return Response({"error": "A category with this name already exists."}, status=status.HTTP_409_CONFLICT)
         category.name, category.is_default = name, False
         try:
@@ -261,7 +309,7 @@ def categories_api(request):
         except IntegrityError:
             return Response({"error": "A category with this name already exists."}, status=status.HTTP_409_CONFLICT)
         return Response({"id": category.id, "key": category.key, "name": name, "color": category.color, "isDefault": False})
-    name = str(request.data.get("name", "")).strip()
+    name = _clean_name(request.data.get("name", ""))
     if len(name) < 2 or len(name) > 80:
         return Response({"error": "Names must contain 2 to 80 characters."}, status=status.HTTP_400_BAD_REQUEST)
     key = re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")[:60] or hashlib.sha256(name.encode()).hexdigest()[:12]
@@ -275,7 +323,7 @@ def categories_api(request):
     category, created = Category.objects.get_or_create(user=request.user, key=key, defaults={"name": name, "color": "#4b9bcc"})
     if not created:
         return Response({"error": "A category with this name already exists."}, status=status.HTTP_409_CONFLICT)
-    subcategory_name = str(request.data.get("subcategoryName", "")).strip()
+    subcategory_name = _clean_name(request.data.get("subcategoryName", ""))
     if len(subcategory_name) < 2 or len(subcategory_name) > 80:
         if created:
             category.delete()
@@ -290,11 +338,12 @@ def categories_api(request):
 @authentication_classes([CookieJWTAuthentication])
 @permission_classes([IsAuthenticated])
 def profile_api(request):
-    name = str(request.data.get("name", "")).strip()
+    name = _clean_name(request.data.get("name", ""))
     if len(name) < 2 or len(name) > 80:
         return Response({"error": "Name must contain 2 to 80 characters."}, status=status.HTTP_400_BAD_REQUEST)
-    request.user.first_name = name
-    request.user.save(update_fields=["first_name"])
+    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    profile.full_name = name
+    profile.save(update_fields=["full_name"])
     return Response({"name": name, "email": request.user.email})
 
 
@@ -341,7 +390,8 @@ def receipt_api(request, receipt_id):
         return Response(status=status.HTTP_404_NOT_FOUND)
     from django.http import HttpResponse
     response = HttpResponse(bytes(receipt.data), content_type=receipt.content_type)
-    response["Content-Disposition"] = f'inline; filename="{receipt.filename.replace(chr(34), "")}"'
+    filename = re.sub(r'[\x00-\x1f\x7f"\\]', "", receipt.filename) or "receipt"
+    response["Content-Disposition"] = content_disposition_header(False, filename)
     response["X-Content-Type-Options"] = "nosniff"
     return response
 
@@ -370,10 +420,10 @@ def csrf_token(request):
     return JsonResponse({"csrfToken": get_token(request)})
 
 
-def _set_auth_cookie(response, user):
+def _set_auth_cookie(response, user, data_key):
     response.set_cookie(
         COOKIE_NAME,
-        create_access_token(user),
+        create_access_token(user, data_key),
         max_age=TOKEN_LIFETIME_SECONDS,
         httponly=True,
         secure=settings.AUTH_COOKIE_SECURE,
@@ -385,6 +435,8 @@ def _set_auth_cookie(response, user):
 
 @csrf_protect
 @api_view(["POST"])
+@authentication_classes([])
+@throttle_classes([RegisterThrottle])
 def register_account(request):
     serializer = AuthValidationSerializer(data={**request.data, "mode": "signup"})
     if not serializer.is_valid():
@@ -400,21 +452,19 @@ def register_account(request):
         return Response({"errors": {"password": list(exc.messages)}}, status=status.HTTP_400_BAD_REQUEST)
     try:
         with transaction.atomic():
-            user = User.objects.create_user(
-                username=username,
-                email=email,
-                password=values["password"],
-                first_name=values["name"],
-            )
-            UserProfile.objects.create(user=user)
+            user = User.objects.create_user(username=username, email=email, password=values["password"])
+            data_key = unlock_data_key(user, values["password"])
+            UserProfile.objects.filter(user=user).update(full_name=values["name"])
     except IntegrityError:
         return Response({"errors": {"email": ["An account with this email already exists."]}}, status=status.HTTP_409_CONFLICT)
-    response = Response({"authenticated": True, "user": {"name": user.first_name, "email": user.email}}, status=status.HTTP_201_CREATED)
-    return _set_auth_cookie(response, user)
+    response = Response({"authenticated": True, "user": {"name": values["name"], "email": user.email}}, status=status.HTTP_201_CREATED)
+    return _set_auth_cookie(response, user, data_key)
 
 
 @csrf_protect
 @api_view(["POST"])
+@authentication_classes([])
+@throttle_classes([LoginThrottle])
 def login_account(request):
     serializer = AuthValidationSerializer(data={**request.data, "mode": "login"})
     if not serializer.is_valid():
@@ -426,8 +476,13 @@ def login_account(request):
         user = None
     if user is None:
         return Response({"errors": {"credentials": ["Email or password is incorrect."]}}, status=status.HTTP_401_UNAUTHORIZED)
-    response = Response({"authenticated": True, "user": {"name": user.first_name, "email": user.email}})
-    return _set_auth_cookie(response, user)
+    try:
+        data_key = unlock_data_key(user, values["password"])
+    except InvalidTag:
+        # La contraseña se cambió fuera de la app y ya no abre los datos.
+        return Response({"errors": {"credentials": ["Your encrypted data could not be unlocked."]}}, status=status.HTTP_409_CONFLICT)
+    response = Response({"authenticated": True, "user": {"name": _display_name(user), "email": user.email}})
+    return _set_auth_cookie(response, user, data_key)
 
 
 @api_view(["GET"])
@@ -438,13 +493,14 @@ def current_session(request):
     return Response({
         "authenticated": True,
         "expiresAt": request.auth["exp"] * 1000,
-        "user": {"name": request.user.first_name, "email": request.user.email, "createdAt": request.user.date_joined.isoformat(),
+        "user": {"name": profile.full_name or request.user.first_name, "email": request.user.email, "createdAt": request.user.date_joined.isoformat(),
                  "baseCurrency": profile.base_currency, "goal": profile.goal, "onboardingCompleted": profile.onboarding_completed},
     })
 
 
 @csrf_protect
 @api_view(["POST"])
+@authentication_classes([])
 def logout_account(request):
     response = Response({"authenticated": False})
     response.delete_cookie(COOKIE_NAME, path="/", samesite=settings.AUTH_COOKIE_SAMESITE)

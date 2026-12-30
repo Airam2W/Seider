@@ -12,11 +12,11 @@ python -m venv venv
 .\venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8001
 ```
 
-Set `DATABASE_URL` in the service environment or `backend/future/.env` to the same PostgreSQL database used by Django. Django defaults to `http://127.0.0.1:8001` for `FUTURE_SERVICE_URL`.
+Set the same `FUTURE_JWT_SECRET` (32+ characters) here and in Django. Django defaults to `http://127.0.0.1:8001` for `FUTURE_SERVICE_URL`.
 
 ## Deployment
 
-Deploy `backend/future` as a separate private service reachable by Django. Install with `pip install -r requirements.txt` and start with `uvicorn main:app --host 0.0.0.0 --port $PORT`. Set `DATABASE_URL` on the service and `FUTURE_SERVICE_URL` on Django to the private service address. The service reads the existing Django tables and performs no migrations. `FUTURE_ALLOWED_ORIGINS` accepts a comma-separated list of origins when browser access is needed. The prediction endpoint accepts a user ID and is intended for private service-to-service use.
+Install with `pip install -r requirements.txt` and start with `uvicorn main:app --host 0.0.0.0 --port $PORT`. Set `FUTURE_JWT_SECRET` on both services and `FUTURE_SERVICE_URL` on Django. This service has no database access: Django decrypts the history and sends it with each request, authenticated by a 60-second JWT bound to the request body.
 
 ## Forecast behavior
 
@@ -31,4 +31,4 @@ Deploy `backend/future` as a separate private service reachable by Django. Insta
 ## Endpoints
 
 - `GET /health` returns `{"status":"ok"}`.
-- `POST /predict` accepts `user_id`, `horizon`, optional `history`, `reference_date`, and `currency`. An empty history loads the user's records from PostgreSQL. The response is a list of projected entries. Response headers describe the sample and method. Insufficient history returns HTTP 422.
+- `POST /predict` requires `Authorization: Bearer <JWT>` and accepts `user_id`, `horizon`, `history`, `reference_date`, and `currency`. The response is a list of projected entries. Response headers describe the sample and method. Insufficient history returns HTTP 422.

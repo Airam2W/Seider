@@ -186,18 +186,6 @@ function Timeline({ user }) {
     } catch { setNotice(t.preferencesError, "error"); return false; }
   };
 
-  const changePreferredCurrency = async (nextCurrency) => {
-    try {
-      const response = await apiRequest("/api/preferences/", {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseCurrency: nextCurrency }),
-      });
-      if (!response.ok) throw new Error();
-      setCurrency(nextCurrency);
-      localStorage.setItem("seider.currency", nextCurrency);
-    } catch { setNotice(t.preferencesError, "error"); }
-  };
-
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
@@ -348,7 +336,6 @@ function Timeline({ user }) {
         onClose={() => setModal(null)}
         language={language}
         preferredCurrency={currency}
-        onPreferredCurrencyChange={changePreferredCurrency}
         t={t}
       />}
       {modal === "settings" && <SettingsModal

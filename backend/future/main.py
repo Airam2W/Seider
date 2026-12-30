@@ -1,19 +1,40 @@
 import os
 from datetime import date
+from pathlib import Path
 from threading import BoundedSemaphore
 
-from fastapi import FastAPI, HTTPException, Response
-from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy.exc import SQLAlchemyError
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
-from database import load_history
 from predictor import InsufficientHistory, forecast_with_metadata
 from schemas import PredictedEntry, PredictionRequest
+from security import verify_service_token
 
-app = FastAPI(title="Seider Future Insights", version="1.0")
-origins = [value.strip() for value in os.getenv("FUTURE_ALLOWED_ORIGINS", "http://localhost:5173").split(",") if value.strip()]
-app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+load_dotenv(Path(__file__).resolve().parent / ".env")
+MAX_BODY = 8 * 1024 * 1024
+
+# Sin CORS ni documentación pública: solo Django llama a este servicio.
+app = FastAPI(title="Seider Future Insights", version="1.1", docs_url=None, redoc_url=None, openapi_url=None)
 forecast_slot = BoundedSemaphore(1)
+
+
+async def require_django(request: Request) -> dict:
+    body = await request.body()
+    if len(body) > MAX_BODY:
+        raise HTTPException(status_code=413, detail="Request is too large.")
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    claims = verify_service_token(token if scheme.lower() == "bearer" else "", os.getenv("FUTURE_JWT_SECRET", ""), body)
+    if not claims:
+        raise HTTPException(status_code=401, detail="Unauthorized.")
+    return claims
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # La respuesta por defecto repite los datos recibidos (montos, notas).
+    return JSONResponse(status_code=422, content={"detail": "Invalid request."})
 
 
 @app.get("/health")
@@ -22,14 +43,13 @@ def health() -> dict[str, str]:
 
 
 @app.post("/predict", response_model=list[PredictedEntry])
-def predict(payload: PredictionRequest, response: Response) -> list[dict]:
+def predict(payload: PredictionRequest, response: Response, claims: dict = Depends(require_django)) -> list[dict]:
+    if claims.get("sub") != str(payload.user_id):
+        raise HTTPException(status_code=403, detail="Forbidden.")
     if not forecast_slot.acquire(blocking=False):
         raise HTTPException(status_code=429, detail="Forecast service is busy.")
     try:
-        try:
-            history = [entry.model_dump() for entry in payload.history] if payload.history else load_history(payload.user_id, payload.reference_date, include_today=payload.horizon in ("today", "tomorrow"))
-        except (SQLAlchemyError, RuntimeError) as exc:
-            raise HTTPException(status_code=503, detail="History is temporarily unavailable.") from exc
+        history = [entry.model_dump() for entry in payload.history]
         entries, metadata = forecast_with_metadata(history, payload.horizon, payload.reference_date, payload.currency)
         response.headers["X-Seider-History-Count"] = str(metadata["count"])
         response.headers["X-Seider-History-Days"] = str(metadata["days"])
