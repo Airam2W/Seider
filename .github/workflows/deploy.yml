@@ -12,6 +12,11 @@ permissions:
   pages: write
   id-token: write
 
+# Cancela automáticamente ejecuciones viejas si subes un nuevo commit
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # 1. VALIDACIÓN BACKEND (DJANGO)
   test-backend:
